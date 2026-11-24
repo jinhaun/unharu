@@ -15,5 +15,37 @@
     const stamp = Date.parse(`${row?.date}T00:00:00Z`);
     return !!row && row.code === currency.code && row.unit === currency.unit && typeof row.krw === 'number' && Number.isFinite(row.krw) && row.krw > 0 && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === row.date;
   }
-  root.UNHARU_EXCHANGE_CORE = Object.freeze({currencies:Object.freeze(currencies),selection,validRate});
+  function comparison(row){
+    const currency=currencies.find(c=>c.code===row?.code),previous=row?.previous;
+    if(!currency||!validRate(row,currency)||!validRate({...previous,code:row.code,unit:row.unit},currency)||previous.date>=row.date)return null;
+    const amount=row.krw-previous.krw,percent=amount/previous.krw*100;
+    if(!Number.isFinite(amount)||!Number.isFinite(percent))return null;
+    return {amount,percent,previousDate:previous.date,daily:Date.parse(row.date)-Date.parse(previous.date)===86400000};
+  }
+  function chartPoints(points,currency){
+    if(!Array.isArray(points))return [];
+    const unique=new Map();
+    for(const point of points)if(validRate(point,currency))unique.set(point.date,point);
+    return [...unique.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  function chartGeometry(points,width=640){
+    if(!points.length)return null;
+    const low=Math.min(...points.map(p=>p.krw)),high=Math.max(...points.map(p=>p.krw));
+    const pad=Math.max((high-low)*.12,high*.001,.01),min=low-pad,max=high+pad;
+    const first=Date.parse(points[0].date),last=Date.parse(points.at(-1).date);
+    const coords=points.map(p=>({x:last===first?(width+20)/2:76+(Date.parse(p.date)-first)/(last-first)*(width-116),y:190-(p.krw-min)/(max-min)*160}));
+    return {width,min,max,low,high,coords,path:coords.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')};
+  }
+  function exampleHistory(currency,days){
+    const base=[1350,900,1500,190,1750,1600,1000,900,175,1050,40,43,55][currencies.findIndex(c=>c.code===currency.code)];
+    const end=Date.parse(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00Z'),points=[];
+    for(let i=days;i>=0;i--){
+      const stamp=end-i*86400000,date=new Date(stamp);
+      if([0,6].includes(date.getUTCDay()))continue;
+      const day=stamp/86400000;
+      points.push({code:currency.code,unit:currency.unit,krw:base*(1+Math.sin(day*.31)*.015+Math.cos(day*.07)*.01),date:date.toISOString().slice(0,10)});
+    }
+    return points;
+  }
+  root.UNHARU_EXCHANGE_CORE = Object.freeze({currencies:Object.freeze(currencies),selection,validRate,comparison,chartPoints,chartGeometry,exampleHistory});
 })(globalThis);

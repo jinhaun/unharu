@@ -24,10 +24,21 @@
  root.DAYFLOW_TASK_TIME={validate,format,calendarEnd};
  if(!root.document)return;
  const q=id=>document.getElementById(id);
+ const suggestedEnd={quick:null,edit:null};
+ function seedEnd(prefix){
+  const start=q(prefix==='quick'?'quick-start-time':'edit-time').value,end=q(prefix+'-end-time');
+  if(end.disabled||!valid(start))return;
+  // An empty native time picker otherwise opens at the current clock time.
+  // Start at the chosen start time, until the user chooses their own end.
+  if(!end.value||end.value===suggestedEnd[prefix]){
+   end.value=start;suggestedEnd[prefix]=start;
+  }
+ }
  function sync(prefix){
   const task=prefix==='quick'?inputMode==='task':q('edit-type').value==='task';
   q(prefix+'-task-times').hidden=!task;
   q(prefix+'-end-time').disabled=!task||q(prefix+'-end-unknown').checked;
+  seedEnd(prefix);
  }
  function read(prefix,fallback='',focus=false){
   const start=q(prefix==='quick'?'quick-start-time':'edit-time').value||fallback;
@@ -45,10 +56,12 @@
   Object.assign(item,values);return true;
  };
  root.DAYFLOW_TASK_TIME.reset=function(){
+  suggestedEnd.quick=null;
   q('quick-start-time').value='';q('quick-end-time').value='';q('quick-end-unknown').checked=true;
   q('quick-time-error').textContent='';q('quick-end-time').setAttribute('aria-invalid','false');sync('quick');
  };
  root.DAYFLOW_TASK_TIME.edit=function(item){
+  suggestedEnd.edit=null;
   q('edit-end-time').value=valid(item.endTime)?item.endTime:'';
   q('edit-end-unknown').checked=!valid(item.endTime);
   q('edit-time-error').textContent='';q('edit-end-time').setAttribute('aria-invalid','false');sync('edit');
@@ -58,10 +71,14 @@
  };
  for(const prefix of ['quick','edit']){
   q(prefix+'-end-unknown').addEventListener('change',()=>{sync(prefix);read(prefix);});
+  const start=q(prefix==='quick'?'quick-start-time':'edit-time'),end=q(prefix+'-end-time');
+  for(const event of ['input','change'])start.addEventListener(event,()=>seedEnd(prefix));
+  end.addEventListener('focus',()=>seedEnd(prefix));
+  end.addEventListener('input',()=>{suggestedEnd[prefix]=null;if(q(prefix+'-time-error').textContent)read(prefix);});
   for(const id of [prefix==='quick'?'quick-start-time':'edit-time',prefix+'-end-time']){
    q(id).addEventListener('blur',()=>read(prefix));
-   q(id).addEventListener('input',()=>{if(q(prefix+'-time-error').textContent)read(prefix);});
   }
+  start.addEventListener('input',()=>{if(q(prefix+'-time-error').textContent)read(prefix);});
  }
  document.querySelectorAll('.mode-tabs button').forEach(button=>button.addEventListener('click',()=>sync('quick')));
  q('edit-type').addEventListener('change',()=>sync('edit'));

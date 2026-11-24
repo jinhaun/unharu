@@ -26,12 +26,23 @@
     if(!chosen.length){const empty=document.createElement('p');empty.className='exchange-note';empty.textContent='표시할 통화를 선택해 주세요.';q('exchange-list').append(empty);return;}
     for(const currency of core.currencies.filter(c=>chosen.includes(c.code))){
       const row=data?.rates?.find(r=>core.validRate(r,currency));
-      const item=document.createElement('article');item.className='exchange-item';
-      const title=document.createElement('h3');title.textContent=currency.name;
-      const unit=document.createElement('p');unit.textContent=currency.unit.toLocaleString('ko-KR')+currency.label+' 기준';
+      const item=document.createElement('button');item.type='button';item.className='exchange-item';item.dataset.currency=currency.code;
+      item.setAttribute('aria-label',currency.name+' 환율 그래프 보기');item.setAttribute('aria-haspopup','dialog');
+      const title=document.createElement('span');title.className='exchange-name';title.textContent=currency.name;
+      const unit=document.createElement('span');unit.className='exchange-unit';unit.textContent=currency.unit.toLocaleString('ko-KR')+currency.label+' 기준';
       const value=document.createElement('strong');value.textContent=row?money.format(row.krw)+'원':'—';
       const date=document.createElement('small');date.textContent=row?row.date.replaceAll('-','.')+' 기준':busy?'불러오는 중':'자료를 확인하지 못했습니다';
-      item.append(title,unit,value,date);q('exchange-list').append(item);
+      const change=document.createElement('span');change.className='exchange-change';const comparison=core.comparison(row);
+      if(comparison){
+        const {amount,percent,daily,previousDate}=comparison;
+        change.dataset.direction=amount>0?'up':amount<0?'down':'flat';
+        const amountText=Math.abs(amount)<.005?'0.01원 미만':money.format(Math.abs(amount))+'원';
+        const percentText=Math.abs(percent)<.005?'0.01% 미만':money.format(Math.abs(percent))+'%';
+        change.textContent=(daily?'전일 대비 ':`직전 발표일(${previousDate.slice(5).replace('-','.')}) 대비 `)+(amount===0?'변동 없음':`${amount>0?'상승':'하락'} ${amountText} (${percentText})`);
+        change.title=previousDate+' → '+row.date+' 비교';
+      }else change.textContent=busy?'변동 확인 중':'비교 자료 없음';
+      const hint=document.createElement('span');hint.className='exchange-chart-hint';hint.textContent='환율 그래프 보기 →';
+      item.append(title,unit,value,date,change,hint);item.addEventListener('click',()=>window.UNHARU_EXCHANGE_HISTORY?.open(currency,item));q('exchange-list').append(item);
     }
   }
   function choose(value){
@@ -52,7 +63,7 @@
     try{
       let next;
       if(testMode){
-        next={ok:true,fetchedAt:new Date().toISOString(),rates:core.currencies.map((c,i)=>({code:c.code,unit:c.unit,krw:[1350,900,1500,190,1750,1600,1000,900,175,1050,40,43,55][i],date:'2026-11-12'}))};
+        next={ok:true,fetchedAt:new Date().toISOString(),rates:core.currencies.map(c=>{const points=core.exampleHistory(c,14),previous=points.at(-2);return {...points.at(-1),previous:{date:previous.date,krw:previous.krw}};})};
       }else{
         const response=await fetch('/api/exchange-rates',{signal:AbortSignal.timeout(12000)});
         if(!response.ok)throw new Error();next=await response.json();
