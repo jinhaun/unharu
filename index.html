@@ -70,6 +70,9 @@
     .weather-status { margin:8px 0 0!important; color:#4a6562!important; font-size:9px!important; line-height:1.45!important; }
     .weather-districts { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
     .weather-chip { display:inline-flex; align-items:center; min-height:30px; padding:5px 9px; border:1px solid #d6a65e; border-radius:999px; color:#6d391e; background:#fff4d8; font-size:9px; font-weight:800; line-height:1.35; }
+    .weather-chip.weather-advice { display:grid; gap:3px; max-width:100%; min-width:0; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:400; line-height:1.5; overflow-wrap:anywhere; }
+    .weather-advice[data-level="bag"] { border-color:#a8cfc8; background:#f1faf7; color:#254f49; }
+    .weather-advice strong { font-size:13px; }
     .weather-filter { margin-top:10px; border-top:1px solid #bed8d3; padding-top:8px; }
     .weather-filter summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:#315b58; font-size:10px; font-weight:850; }
     .weather-filter-actions { display:flex; gap:6px; margin-bottom:7px; }
@@ -903,7 +906,7 @@
         </div>
         <div class="weather-rain">
       <div class="weather-rain-head"><div class="weather-rain-title"><strong>비 소식 있는 구</strong><span id="rain-district-count">서울 25개 구 확인 중</span></div><div class="weather-rain-actions"><button class="weather-refresh" type="button" id="weather-refresh">날씨 새로고침</button><button class="weather-refresh weather-location" type="button" id="weather-location">현재 위치 날씨 보기</button></div></div>
-          <p class="weather-status" id="weather-status" role="status" aria-live="polite" aria-atomic="true">강수확률이 1%라도 있는 시간이 있는 구를 모두 찾고 있습니다.</p>
+          <p class="weather-status" id="weather-status" role="status" aria-live="polite" aria-atomic="true">오늘 비 소식과 우산 안내를 확인하고 있습니다.</p>
           <div class="weather-districts" id="rain-district-list" aria-label="오늘 비 소식이 있는 서울 지역"><span class="weather-empty">날씨 자료를 불러오고 있습니다.</span></div>
       <details class="weather-filter" id="weather-filter">
             <summary>자주 보는 구 선택 · <span id="weather-filter-summary">25개 구 선택됨</span></summary>
@@ -1312,7 +1315,7 @@
     function saveWeatherDistrictFilter() {
       localStorage.setItem(WEATHER_FILTER_KEY, JSON.stringify(watchedDistricts));
       $('#weather-filter-summary').textContent = `${watchedDistricts.length}개 구 선택됨`;
-      if (latestKmaWeather) renderKmaWeather(latestKmaWeather.now, latestKmaWeather.today, { fetchedAt:latestKmaWeather.fetchedAt });
+      if (latestKmaWeather) renderKmaWeather(latestKmaWeather.now, latestKmaWeather.today, latestKmaWeather);
       else if (latestWeatherResults) renderSeoulWeather(latestWeatherResults);
     }
 
@@ -1331,32 +1334,67 @@
 
     // 비 표시 기준: 지금 이후 시간 중 강수확률 30% 이상이거나 실제 비 예보가 있는 시간만 봅니다(이미 지난 비는 빼요).
     const RAIN_PROBABILITY_MIN = 30;
+    const UMBRELLA_PROBABILITY = 50;
+    const UMBRELLA_ADVICE = {
+      bag:'혹시 모르니 가방에 작은 우산 하나 넣어 두세요.',
+      take:'비가 올 가능성이 높아요. 나갈 때 우산 챙기세요.',
+      now:'지금 비가 와요. 나가실 때 우산 챙기세요.'
+    };
     function kstNowParts(now = Date.now()) {
       const d = new Date(now + 9 * 3600000);
       return { date:`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`, hour:`${pad(d.getUTCHours())}:00`, minute:d.getUTCMinutes() };
     }
-    // hours: [{ time:'HH:MM', pop, wet }] — 지금 이후의 시간만 넘겨 줍니다.
+    function rainProbability(value) {
+      if (value == null || value === '') return null;
+      const probability = Number(value);
+      return Number.isFinite(probability) && probability >= 0 && probability <= 100 ? probability : null;
+    }
+
+    // 이어진 예보 시간만 묶어, 비 소식이 없는 사이 시간까지 비로 표시하지 않습니다.
+    function rainTimes(hours) {
+      const ranges = [];
+      const minutes = (time) => Number(time.slice(0,2))*60 + Number(time.slice(3));
+      for (const { time } of hours) {
+        const last = ranges.at(-1);
+        if (last && minutes(time) - minutes(last.end) === 60) last.end = time;
+        else ranges.push({ start:time, end:time });
+      }
+      return ranges.map(({start,end}) => start === end ? start : `${start}~${end}`).join(', ');
+    }
+
     function rainChipFor(districtName, hours) {
-      const rainy = hours.filter((hour) => Number(hour.pop || 0) >= RAIN_PROBABILITY_MIN || hour.wet);
+      const rainy = hours.filter((hour) => !hour.snow && (rainProbability(hour.pop) >= RAIN_PROBABILITY_MIN || hour.wet || hour.shower));
       if (!rainy.length) return null;
-      const maxProbability = Math.max(...rainy.map((hour) => Number(hour.pop || 0)));
-      const firstHour = rainy[0].time, lastHour = rainy.at(-1).time;
-      return { name:districtName, maxProbability, time:firstHour === lastHour ? firstHour : `${firstHour}~${lastHour}` };
+      const probabilities = rainy.map((hour) => rainProbability(hour.pop)).filter((value) => value !== null);
+      const level = rainy.some((hour) => !hour.shower && rainProbability(hour.pop) >= UMBRELLA_PROBABILITY) ? 'take' : 'bag';
+      const shower = rainy.every((hour) => hour.shower);
+      return { name:districtName, maxProbability:probabilities.length ? Math.max(...probabilities) : null, time:rainTimes(rainy), level, shower };
     }
 
     function rainForecastForDistrict(data, districtName, now = Date.now()) {
       const times = data?.hourly?.time || [];
       const probabilities = data?.hourly?.precipitation_probability || [];
       const amounts = data?.hourly?.precipitation || [];
+      const codes = data?.hourly?.weather_code || [];
       const { date, hour } = kstNowParts(now);
       const from = `${date}T${hour}`;
-      const hours = times.map((time,index) => ({ time:time.slice(11,16), pop:probabilities[index], wet:Number(amounts[index] || 0) >= 0.1, at:time }))
-        .filter((entry) => entry.at >= from);
+      const hours = times.map((time,index) => {
+        const code = Number(codes[index]);
+        return { time:time.slice(11,16), pop:probabilities[index], wet:Number(amounts[index] || 0) >= 0.1,
+          shower:[80,81,82].includes(code), snow:[71,73,75,77,85,86].includes(code), at:time };
+      }).filter((entry) => entry.at >= from && entry.at.startsWith(date+'T'));
       return rainChipFor(districtName, hours);
     }
 
+    function rainForecastCopy(forecast) {
+      const probability = forecast.maxProbability === null ? '확률 정보 없음' : `강수확률 최고 ${forecast.maxProbability}%`;
+      return `${forecast.shower ? '소나기' : '비'} 예보 ${forecast.time} · ${probability}`;
+    }
+
     function renderRainDistricts(chips) {
-      const rainyDistricts = chips.filter(Boolean).filter((district) => watchedDistricts.includes(district.name)).sort((a,b) => b.maxProbability - a.maxProbability || a.name.localeCompare(b.name,'ko'));
+      const priority = { now:2, take:1, bag:0 };
+      const rainyDistricts = chips.filter(Boolean).filter((district) => watchedDistricts.includes(district.name))
+        .sort((a,b) => priority[b.level] - priority[a.level] || (b.maxProbability ?? -1) - (a.maxProbability ?? -1) || a.name.localeCompare(b.name,'ko'));
       const list = $('#rain-district-list');
       list.innerHTML = '';
       if (!rainyDistricts.length) {
@@ -1364,10 +1402,13 @@
       } else {
         rainyDistricts.forEach((district) => {
           const chip = document.createElement('span');
-          chip.className = 'weather-chip';
-          chip.textContent = district.now
-            ? `${district.name} · 지금 비${district.later ? ` · 이후 최고 ${district.later.maxProbability}% · ${district.later.time}` : ''}`
-            : `${district.name} · 최고 ${district.maxProbability}% · ${district.time}`;
+          chip.className = 'weather-chip weather-advice';
+          chip.dataset.level = district.level;
+          const detail = document.createElement('span');
+          detail.textContent = `${district.name} · ${district.observedAt ? `${district.observedAt} 비 관측${district.later ? ` · 이후 ${rainForecastCopy(district.later)}` : ''}` : rainForecastCopy(district)}`;
+          const advice = document.createElement('strong');
+          advice.textContent = UMBRELLA_ADVICE[district.level];
+          chip.append(detail, advice);
           list.appendChild(chip);
         });
       }
@@ -1388,9 +1429,12 @@
       const center = nowBy.get('종로구'), centerToday = todayBy.get('종로구');
       const temp = Number(center?.temp);
       if (!Number.isFinite(temp)) throw new Error('기상청 현재 기온 값이 없습니다.');
-      latestKmaWeather = { now, today, fetchedAt };
-      const { hour } = kstNowParts();
-      const upcoming = (district) => (district?.hours || []).filter((entry) => entry.time >= hour);
+      latestKmaWeather = { now, today, stale, fetchedAt };
+      const { date, hour } = kstNowParts();
+      const dateKey = date.replaceAll('-','');
+      const observed = `${now.base.time.slice(0,2)}:${now.base.time.slice(2)}`;
+      const recentObservation = now.base.date === dateKey && Date.parse(`${date}T${observed}:00+09:00`) >= Date.now() - 2*3600000;
+      const upcoming = (district) => today.date === dateKey ? (district?.hours || []).filter((entry) => entry.time >= hour) : [];
       const thisHour = upcoming(centerToday)[0];
       // 이미 관측된 기온이 예보 최고·최저를 넘으면 관측값을 씁니다.
       const max = Math.round(Math.max(Number.isFinite(Number(centerToday?.max)) ? Number(centerToday.max) : temp, temp));
@@ -1399,16 +1443,18 @@
       $('#weather-condition').textContent = kmaWeatherLabel(center.pty, thisHour?.sky);
       $('#weather-range').textContent = `최고 ${max}° · 최저 ${min}° · 기상청 서울(종로) 기준`;
       renderRainDistricts(SEOUL_DISTRICTS.map(([name]) => {
-        const hours = upcoming(todayBy.get(name)).map((entry) => ({ time:entry.time, pop:entry.pop, wet:Number(entry.pty) > 0 }));
+        const hours = upcoming(todayBy.get(name)).map((entry) => ({ time:entry.time, pop:entry.pop,
+          wet:[1,2,4,5,6].includes(Number(entry.pty)), shower:Number(entry.pty) === 4, snow:[3,7].includes(Number(entry.pty)) }));
         // 지금 실제로 비가 오는 구는 '지금 비'로, 이후 비 예보가 있으면 함께 보여 줍니다.
-        if (Number(nowBy.get(name)?.pty) > 0) return { name, now:true, maxProbability:100, later:rainChipFor(name, hours.filter((entry) => entry.time > hour)) };
+        if (recentObservation && [1,2,4,5,6].includes(Number(nowBy.get(name)?.pty))) {
+          return { name, level:'now', observedAt:observed, later:rainChipFor(name, hours.filter((entry) => entry.time > hour)) };
+        }
         return rainChipFor(name, hours);
       }));
       const checkedAt = new Date(fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
-      const observed = `${now.base.time.slice(0,2)}:${now.base.time.slice(2)}`;
       $('#weather-status').textContent = stale
         ? `연결이 원활하지 않아 ${checkedAt}에 저장한 기상청 자료를 표시합니다.`
-        : `기상청 ${observed} 관측 · 지금부터 비 올 확률이 ${RAIN_PROBABILITY_MIN}% 이상인 구만 표시했습니다. ${checkedAt} 확인`;
+        : `기상청 ${observed} 관측 · 오늘 남은 시간의 비 소식 · ${checkedAt} 확인`;
       $('#seoul-weather').dataset.state = stale ? 'stale' : 'ready';
     }
 
@@ -1444,7 +1490,7 @@
       latestKmaWeather = null;
       renderRainDistricts(results.map((data,index) => rainForecastForDistrict(data,SEOUL_DISTRICTS[index][0])));
       const checkedAt = new Date(fetchedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
-      $('#weather-status').textContent = stale ? `연결이 원활하지 않아 ${checkedAt}에 저장한 자료를 표시합니다.` : `지금부터 비 올 확률이 ${RAIN_PROBABILITY_MIN}% 이상인 구만 표시했습니다. ${checkedAt} 확인 · Open-Meteo(기상청 연결 전 임시 자료)`;
+      $('#weather-status').textContent = stale ? `연결이 원활하지 않아 ${checkedAt}에 저장한 자료를 표시합니다.` : `오늘 남은 시간의 비 소식 · ${checkedAt} 확인 · Open-Meteo`;
       $('#seoul-weather').dataset.state = stale ? 'stale' : 'ready';
     }
 
@@ -1485,7 +1531,7 @@
       try {
         const latitude = SEOUL_DISTRICTS.map((district) => district[1]).join(',');
         const longitude = SEOUL_DISTRICTS.map((district) => district[2]).join(',');
-        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability,precipitation&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1`;
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability,precipitation,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1`;
         const response = await fetch(weatherUrl,{headers:{Accept:'application/json'}});
         if (!response.ok) throw new Error(`날씨 응답 오류 ${response.status}`);
         const results = await response.json();

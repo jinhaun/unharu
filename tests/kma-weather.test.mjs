@@ -66,13 +66,32 @@ test('rain is shown only from now on, and only at 30% or more (past morning rain
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const ctx={pad:v=>String(v).padStart(2,'0')};
  vm.runInNewContext(html.slice(html.indexOf('const RAIN_PROBABILITY_MIN'),html.indexOf('function renderRainDistricts(')),ctx);
- vm.runInContext('this.RAIN=RAIN_PROBABILITY_MIN;this.chip=rainChipFor;this.forDistrict=rainForecastForDistrict;',ctx);
+ vm.runInContext('this.RAIN=RAIN_PROBABILITY_MIN;this.chip=rainChipFor;this.forDistrict=rainForecastForDistrict;this.copy=rainForecastCopy;',ctx);
  const now=at('2026-11-05T15:30');
  const hours=['09','12','15','16','18','21'].map(h=>`2026-11-05T${h}:00`);
  const data={hourly:{time:hours,precipitation_probability:[90,80,20,10,35,40],precipitation:[2,1,0,0,0,0]}};
  assert.equal(ctx.RAIN,30);
- assert.deepEqual(JSON.parse(JSON.stringify(ctx.forDistrict(data,'종로구',now))),{name:'종로구',maxProbability:40,time:'18:00~21:00'});
+ assert.deepEqual(JSON.parse(JSON.stringify(ctx.forDistrict(data,'종로구',now))),{name:'종로구',maxProbability:40,time:'18:00, 21:00',level:'bag',shower:false});
  assert.equal(ctx.forDistrict({hourly:{time:hours,precipitation_probability:[90,80,20,10,5,1],precipitation:[2,1,0,0,0,0]}},'종로구',now),null);
+});
+test('umbrella advice distinguishes high-probability rain, showers, snow and missing probability',()=>{
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const ctx=vm.createContext({pad:v=>String(v).padStart(2,'0')});
+ vm.runInContext(html.slice(html.indexOf('const RAIN_PROBABILITY_MIN'),html.indexOf('function renderRainDistricts(')),ctx);
+ const check=vm.runInContext('({chip:rainChipFor, forecast:rainForecastForDistrict, copy:rainForecastCopy})',ctx);
+ const forHours=(...hours)=>check.chip('종로구',hours);
+ assert.equal(forHours({time:'18:00',pop:49}).level,'bag');
+ assert.equal(forHours({time:'18:00',pop:50}).level,'take');
+ const shower=forHours({time:'18:00',pop:85,shower:true},{time:'19:00',pop:70,shower:true});
+ assert.equal(shower.level,'bag');
+ assert.equal(check.copy(shower),'소나기 예보 18:00~19:00 · 강수확률 최고 85%');
+ assert.equal(forHours({time:'18:00',pop:85,shower:true},{time:'19:00',pop:50}).level,'take');
+ assert.equal(forHours({time:'18:00',pop:90,snow:true}),null);
+ assert.equal(check.copy(forHours({time:'18:00',pop:null,wet:true})),'비 예보 18:00 · 확률 정보 없음');
+ const data={hourly:{time:['2026-11-05T18:00','2026-11-05T19:00','2026-11-06T00:00'],precipitation_probability:[90,70,100],precipitation:[1,1,1],weather_code:[73,81,63]}};
+ const fallback=check.forecast(data,'종로구',at('2026-11-05T15:30'));
+ assert.equal(check.copy(fallback),'소나기 예보 19:00 · 강수확률 최고 70%');
+ assert.equal(fallback.level,'bag');
 });
 test('the page tries KMA first and keeps Open-Meteo only as a fallback',()=>{
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');

@@ -5,6 +5,35 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
+function umbrellaPreview(html){
+ const korea=new Date(Date.now()+9*3600000).toISOString();
+ const date=korea.slice(0,10).replaceAll('-',''),hour=Number(korea.slice(11,13));
+ const time=offset=>String(Math.min(hour+offset,23)).padStart(2,'0')+':00';
+ const base={date,time:time(0).replace(':','')};
+ const now={ok:true,base,districts:[{name:'종로구',temp:9,pty:0},{name:'마포구',pty:1}]};
+ const today={ok:true,date,districts:[
+  {name:'종로구',min:5,max:11,hours:[{time:time(0),pop:0,pty:0,sky:4}]},
+  {name:'마포구',hours:[{time:time(1),pop:80,pty:1}]},
+  {name:'강남구',hours:[{time:time(2),pop:70,pty:1}]},
+  {name:'송파구',hours:[{time:time(3),pop:65,pty:4}]},
+  {name:'성동구',hours:[{time:time(4),pop:40,pty:0}]}
+ ]};
+ return html.replace('</head>',`<script>
+ const previewWeather=${JSON.stringify({now,today})};
+ const previewFetch=window.fetch.bind(window);
+ window.fetch=(resource,options)=>{
+  if(typeof resource==='string'&&resource.startsWith('/api/kma-weather?')){
+   const part=new URL(resource,location.href).searchParams.get('part');
+   if(Object.hasOwn(previewWeather,part))return Promise.resolve(Response.json(previewWeather[part]));
+  }
+  return previewFetch(resource,options);
+ };
+ </script></head>`)
+  .replace("'dayflow-seoul-weather-v1'","'dayflow-seoul-weather-umbrella-preview'")
+  .replace('<strong>비 소식 있는 구</strong>','<strong>비 소식 있는 구 · 미리보기 예시</strong>')
+  .replace('기상청 ${observed} 관측 · 오늘 남은 시간의 비 소식','예시 날씨 · 오늘 남은 시간의 비 소식')
+  .replace('기상청 서울(종로) 기준','서울(종로) 예시');
+}
 http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
@@ -18,6 +47,7 @@ http.createServer(async(req,res)=>{
   const full=path.resolve(root,relative);
   if(!full.startsWith(root+path.sep))throw new Error();
   let data=await readFile(full);
+  if(relative==='index.html'&&url.searchParams.get('test')==='umbrella')data=umbrellaPreview(data.toString('utf8'));
   res.writeHead(200,{'Content-Type':types[path.extname(full)]||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
   res.end(data);
  }catch{res.writeHead(404);res.end('Not found');}
