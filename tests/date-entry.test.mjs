@@ -14,14 +14,19 @@ test('date click selects date without saving and re-render preserves draft date/
  const h=harness();h.q('quick-input').value='미저장 내용';h.ctx.openDayDetails('2026-10-12');
  assert.equal(h.q('quick-date').value,'2026-10-12');assert.equal(h.q('.capture').hidden,false);
  assert.equal(h.q('day-details-list').hidden,true);assert.equal(h.q('quick-input').value,'미저장 내용');
+ const dialog=h.q('day-details-dialog');dialog.scrollTop=500;
  h.api.saved('2026-10-12');assert.equal(h.q('.capture').hidden,true);assert.equal(h.q('quick-date').value,'2026-10-12');
+ assert.equal(h.q('day-details-list').hidden,false);assert.equal(h.q('day-entry-records').attrs['aria-pressed'],'true');
+ assert.equal(dialog.scrollTop,0);assert.equal(h.q('day-entry-records').focused,true);
  h.ctx.openDayDetails('2026-10-12');assert.equal(h.q('.capture').hidden,true);
  h.ctx.openDayDetails('2026-10-13');assert.equal(h.q('.capture').hidden,false);assert.equal(h.q('quick-date').value,'2026-10-13');
 });
 test('date change refreshes selected day; blank date restored; failed sharing stays visible',()=>{
  const h=harness();h.ctx.openDayDetails('2026-10-12');h.q('quick-date').value='2026-10-14';h.q('quick-date').events.change();assert.equal(h.opens.at(-1),'2026-10-14');
  h.q('quick-date').value='';h.q('quick-date').events.change();assert.equal(h.q('quick-date').value,'2026-10-14');
- h.q('quick-share-status').dataset.error='true';h.api.saved('2026-10-14');assert.equal(h.q('.capture').hidden,false);
+ const dialog=h.q('day-details-dialog');dialog.scrollTop=420;
+ h.q('quick-share-status').dataset.error='true';h.api.saved('2026-10-14');assert.equal(h.q('.capture').hidden,false);assert.equal(dialog.scrollTop,420);
+ h.q('quick-share-status').dataset.error='false';h.api.saved('2026-10-14',{groupShareFailed:true});assert.equal(dialog.scrollTop,420);
 });
 test('every existing save route refreshes day entry and retains original editor nodes',()=>{
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -37,6 +42,9 @@ test('home input starts collapsed, folding keeps draft, and modal close restores
  h.q('capture-fold').events.click();h.ctx.openDayDetails('2026-10-13');assert.equal(h.q('capture-fold').disabled,true);
  h.q('day-details-dialog').open=false;h.q('day-details-dialog').events.close();
  assert.equal(h.q('capture-fold').disabled,false);assert.equal(h.q('.capture').hidden,false);assert.equal(h.q('quick-input').value,'보존할 초안');
+ h.q('day-details-dialog').scrollTop=300;
+ h.api.saved('2026-10-13');assert.equal(h.q('day-details-dialog').open,true);assert.equal(h.q('day-details-dialog').scrollTop,0);
+ assert.equal(h.q('day-details-list').hidden,false);assert.equal(h.q('day-entry-records').attrs['aria-pressed'],'true');
 });
 
 test('photo tab opens the selected date and keeps the unsaved schedule draft',()=>{

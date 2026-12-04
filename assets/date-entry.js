@@ -43,10 +43,14 @@
    actions.after(capture);fold.disabled=true;
    if(!dialog.open||key!==selected){selected=key;q('quick-date').value=key;show('add');}
   },
-  saved(key){
-   if(!dialog.open)return;
+  saved(key, {groupShareFailed=false}={}){
+   const sharingFailed = groupShareFailed || q('quick-share-status')?.dataset.error==='true';
+   if(!dialog.open && (!expanded || sharingFailed))return;
    selected=key;q('quick-date').value=key;openDayDetails(key);
-   if(q('quick-share-status')?.dataset.error!=='true')show('records');
+   if(sharingFailed)return;
+   show('records');
+   view.focus({preventScroll:true});
+   dialog.scrollTop=0;
   }
  };
  // Preserve an unsaved draft when the dialog is closed; no record is written by opening a date.

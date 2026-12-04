@@ -2583,8 +2583,8 @@
       renderView();
       if (item.type !== 'expense' && $('#iphone-reminder').checked) downloadCalendarEvent(savedItems[0],item.reminderMinutes);
       await window.DAYFLOW_INLINE_SHARING?.complete(shareRequest);
-      await window.DAYFLOW_GROUPS?.complete(groupRequest);
-      window.DAYFLOW_DATE_ENTRY?.saved(savedItems[0].date);
+      const groupShareResult = await window.DAYFLOW_GROUPS?.complete(groupRequest);
+      window.DAYFLOW_DATE_ENTRY?.saved(savedItems[0].date, {groupShareFailed:groupShareResult===false});
       } finally {
         quickInputSaving=false;
         captureControls.forEach(([el,disabled])=>el.disabled=disabled);

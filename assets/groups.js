@@ -207,7 +207,11 @@
   q('quick-groups-status').textContent='내 일정을 저장한 뒤 그룹에 공유하고 있습니다…';
   try{if(!await window.DAYFLOW_CLOUD.flush())throw Error('SAVE_FAILED');if(!current(request.epoch)||owner!==request.owner)return;
    await rpc('set_event_groups',request.args,request.epoch);q('quick-groups-status').textContent='선택한 그룹에 공유했습니다. 다음 일정은 자동으로 공유하지 않습니다.';
-  }catch(error){if(current(request.epoch))q('quick-groups-status').textContent='일정은 내 기록에 남아 있습니다. '+core.errorText(error)+' 그룹 일정 메뉴에서 공유 상태를 확인해 주세요.';}
+  }catch(error){
+   if(!current(request.epoch))return;
+   q('quick-groups-status').textContent='일정은 내 기록에 남아 있습니다. '+core.errorText(error)+' 그룹 일정 메뉴에서 공유 상태를 확인해 주세요.';
+   return false;
+  }
  }
  function modeChanged(){inline.hidden=inputMode==='expense';if(inline.hidden){clearQuick();quickStatus();}}
  function accountChanged(session){const next=session?.user?.id||'';if(next===owner)return;epoch++;selectionSequence++;owner=next;groups=[];active='';detail=null;shareReady=false;busy=false;
