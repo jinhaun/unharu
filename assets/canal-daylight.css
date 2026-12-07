@@ -1,0 +1,64 @@
+/* Daylight restores the earlier teal-and-ivory palette. Layout is shared. */
+:root[data-canal-theme="day"] {
+  --canal-deep:#142e2e;
+  --canal-rail:#193736;
+  --canal-rail-line:#41605b;
+  --canal-rail-hover:#294944;
+  --canal-rail-text:#e1ebe5;
+  --canal-rail-muted:#bdcec4;
+  --canal-cream:#f4f1e9;
+  --canal-soft:#f7f5ee;
+  --canal-line:#d8dbd1;
+  --canal-ink:#203833;
+  --canal-muted:#52675f;
+  --canal-blue:#27574e;
+  --canal-mist:#e5eee8;
+  --canal-mist-line:#cadbd0;
+  --canal-gold:#e0bd85;
+  --canal-gold-ink:#27574e;
+  --canal-shadow:0 4px 16px #233a2810;
+  --focus:#34796c;
+}
+
+[data-canal-theme="day"] body {background:var(--canal-cream);}
+[data-canal-theme="day"] .rail {background:linear-gradient(160deg,var(--canal-deep),var(--canal-rail));}
+[data-canal-theme="day"] .nav button[aria-pressed=true] {background:#36574e;border-color:#4d6c62;}
+[data-canal-theme="day"] .filter-nav button {border-color:#577067;}
+[data-canal-theme="day"] .filter-nav button[aria-pressed=true] {background:#dcebe1;border-color:#dcebe1;}
+[data-canal-theme="day"] :is(.rail-toggle:not([hidden]),.saju-site-link) {border-color:#69847a;}
+[data-canal-theme="day"] .saju-site-link {background:#23423e;}
+[data-canal-theme="day"] .saju-site-link:hover {background:#34544e;}
+
+[data-canal-theme="day"] .topbar {
+  border-color:#32504c;
+  background-image:linear-gradient(90deg,#142b2be8 0%,#142b2bc9 36%,#142b2b45 100%),var(--canal-image);
+}
+[data-canal-theme="day"] .topbar :is(.saved-status,.account-button,.signout-button) {background:#1c3836;border-color:#69847a;}
+[data-canal-theme="day"] .topbar .today-button {color:var(--canal-ink);background:#f8e7c7;border-color:#f8e7c7;}
+[data-canal-theme="day"] .topbar .today-button:hover {background:#fff4dc;}
+
+[data-canal-theme="day"] :is(#seoul-weather,.main > .exchange-card) {background:var(--canal-paper);border-color:var(--canal-line);}
+[data-canal-theme="day"] .weather-symbol {background:var(--canal-mist);}
+[data-canal-theme="day"] .weather-mainline strong {color:var(--canal-ink);}
+[data-canal-theme="day"] .weather-refresh {border-color:#83aaa5;}
+[data-canal-theme="day"] .weather-location {border-color:#087780;color:#087780;}
+[data-canal-theme="day"] .weather-empty {background:#f5f8f3;border-color:#d7e4df;}
+[data-canal-theme="day"] :is(.exchange-card,.exchange-history) button {border-color:#83aaa5;}
+[data-canal-theme="day"] .exchange-card button.exchange-item {background:var(--canal-soft);border-color:var(--canal-line);}
+[data-canal-theme="day"] .exchange-card button.exchange-item:hover {background:var(--canal-mist);border-color:#98b1a2;}
+[data-canal-theme="day"] .main .exchange-card details {border-color:#bed8d3;}
+[data-canal-theme="day"] .exchange-history {border-color:#83aaa5;}
+[data-canal-theme="day"] .metric:nth-child(n) {background:var(--canal-paper);}
+
+[data-canal-theme="day"] .calendar-head #calendar-add-event {color:white;background:var(--canal-blue);border-color:var(--canal-blue);}
+[data-canal-theme="day"] .calendar-head #calendar-add-event:hover {background:var(--canal-deep);}
+[data-canal-theme="day"] .day:is(.sunday,.saturday) {background:#fbf9f2;}
+[data-canal-theme="day"] .day.outside {background:var(--canal-soft);}
+[data-canal-theme="day"] .day:hover {background:#edf4ed;}
+[data-canal-theme="day"] .day.today {background:#edf5ee;box-shadow:inset 0 0 0 2px #51947c;}
+[data-canal-theme="day"] .day.today button.day-number {color:white;background:var(--canal-blue);}
+[data-canal-theme="day"] .day .event:is(.task,.meeting) {color:#163f70;background:#e6f1ff;border-color:#2c67bd;}
+[data-canal-theme="day"] .day .event.expense {color:#76391d;background:#fff0e5;border-color:#cf653d;}
+[data-canal-theme="day"] .day-expense-total {color:#753b21;background:#fff3e9;}
+[data-canal-theme="day"] #capture-fold {color:#153b42;background:#e7f3f2;border-color:#78989c;}
+[data-canal-theme="day"] .auth-gate {background-image:linear-gradient(#142e2e91,#142e2ecf),var(--canal-image);}
