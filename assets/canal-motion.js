@@ -9,6 +9,16 @@
   const overlay = document.createElement('div');
   overlay.className = 'canal-motion';
   overlay.setAttribute('aria-hidden', 'true');
+  const rain = document.createElement('div');
+  rain.className = 'canal-rain';
+  for (let index = 0; index < 17; index++) {
+    const drop = document.createElement('span');
+    drop.className = 'canal-rain-drop';
+    drop.style.setProperty('--rain-x', `${28 + index * 4.4}%`);
+    drop.style.setProperty('--rain-speed', `${0.72 + (index % 5) * 0.11}s`);
+    drop.style.setProperty('--rain-delay', `${-((index * 7) % 19) / 19}s`);
+    rain.append(drop);
+  }
   const particles = [
     [49, 1.15, 9, -1, '42px', 14], [70, .72, 12, -8, '-31px', 22], [85, 1, 10, -4, '29px', 11],
     [39, .8, 13, -9, '53px', 7], [59, .66, 11, -3, '-36px', 17], [94, 1.24, 8, -5, '-46px', 9],
@@ -25,6 +35,7 @@
     particle.style.setProperty('--waterline', `${waterline}%`);
     overlay.append(particle);
   }
+  overlay.append(rain);
   banner.prepend(overlay);
 
   const toggle = document.createElement('button');

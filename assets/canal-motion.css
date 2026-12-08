@@ -27,6 +27,34 @@
   animation:canal-turn calc(var(--tempo) * .48) ease-in-out var(--delay) infinite alternate;
 }
 
+.canal-rain {display:none;position:absolute;inset:0;}
+[data-canal-rain] .canal-rain {display:block;}
+.canal-rain-drop {
+  position:absolute;
+  top:0;
+  left:var(--rain-x);
+  height:100%;
+  animation:canal-raindrop var(--rain-speed) linear var(--rain-delay) infinite;
+}
+.canal-rain-drop::before {
+  content:'';
+  position:absolute;
+  width:1.5px;
+  height:18px;
+  border-radius:1px;
+  background:linear-gradient(transparent,#dcf2ff);
+  transform:rotate(10deg);
+}
+.canal-rain-drop:nth-child(3n)::before {height:12px;}
+[data-canal-theme="day"] .canal-rain-drop::before {width:2px;box-shadow:1px 0 1px #263f4e60;}
+[data-canal-theme="night"] .canal-rain-drop::before {background:linear-gradient(transparent,#c4dfff);}
+
+@keyframes canal-raindrop {
+  0% {transform:translate3d(0,-24%,0);opacity:0;}
+  24%,72% {opacity:.68;}
+  100% {transform:translate3d(-27px,107%,0);opacity:0;}
+}
+
 [data-canal-season="spring"] .canal-motion {
   --particle-width:10px;
   --particle-height:7px;
@@ -79,7 +107,7 @@
 }
 [data-canal-season="summer"][data-canal-theme="night"] .canal-particle:nth-child(n+4) {display:none;}
 [data-canal-season="summer"] .canal-particle::before {animation:none;}
-.canal-motion-away .canal-particle,.canal-motion-away .canal-particle::before {animation-play-state:paused!important;}
+.canal-motion-away .canal-particle,.canal-motion-away .canal-particle::before,.canal-motion-away .canal-rain-drop {animation-play-state:paused!important;}
 
 @keyframes canal-fall {
   0% {transform:translate3d(0,-12%,0);opacity:0;}
@@ -105,4 +133,8 @@
 
 @media (prefers-reduced-motion:reduce) {
   .canal-motion {display:none;}
+}
+
+@media (max-width:760px) {
+  .canal-rain-drop:nth-child(3n) {display:none;}
 }

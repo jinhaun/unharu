@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
-function umbrellaPreview(html,{design=false}={}){
+function umbrellaPreview(html,{design=false,weather='clear'}={}){
  const korea=new Date(Date.now()+9*3600000).toISOString();
  const date=korea.slice(0,10).replaceAll('-',''),hour=Number(korea.slice(11,13));
  const time=offset=>String(Math.min(hour+offset,23)).padStart(2,'0')+':00';
@@ -21,6 +21,8 @@ function umbrellaPreview(html,{design=false}={}){
  if(design){
   now.districts=now.districts.slice(0,1);
   today.districts=today.districts.slice(0,1);
+  if(weather==='rain')now.districts[0].pty=1;
+  if(weather==='forecast')today.districts[0].hours.push({time:time(1),pop:90,pty:1,sky:4});
  }
  const storageKey='dayflow-calendar-canal-editorial-preview';
  const month=korea.slice(0,7);
@@ -68,7 +70,7 @@ http.createServer(async(req,res)=>{
   if(!full.startsWith(root+path.sep))throw new Error();
   let data=await readFile(full);
   const preview=url.searchParams.get('test');
-  if(relative==='index.html'&&['umbrella','canal-editorial'].includes(preview))data=umbrellaPreview(data.toString('utf8'),{design:preview==='canal-editorial'});
+  if(relative==='index.html'&&['umbrella','canal-editorial'].includes(preview))data=umbrellaPreview(data.toString('utf8'),{design:preview==='canal-editorial',weather:url.searchParams.get('weather')});
   res.writeHead(200,{'Content-Type':types[path.extname(full)]||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
   res.end(data);
  }catch{res.writeHead(404);res.end('Not found');}

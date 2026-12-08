@@ -100,3 +100,28 @@ test('the page tries KMA first and keeps Open-Meteo only as a fallback',()=>{
  assert.match(html,/fetch\(`\/api\/kma-weather\?part=\$\{part\}`/);
  assert.match(html,/기상청 서울\(종로\) 기준/);
 });
+
+test('the canal shows rain only for a fresh rain observation and clears it on expiry',()=>{
+ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const now=at('2026-12-08T12:10');
+ let raining=false, timer, timeout;
+ const vmContext=vm.createContext({
+  Date:class extends Date{static now(){return now;}},
+  document:{documentElement:{
+   toggleAttribute(name,value){assert.equal(name,'data-canal-rain');raining=value;},
+   removeAttribute(){raining=false;},
+  }},
+  setTimeout(fn,delay){timer=fn;timeout=delay;return 1;},
+  clearTimeout(){timer=undefined;},
+ });
+ const setters=html.slice(html.indexOf('const KMA_RAIN_TYPES'),html.indexOf('const UMBRELLA_ADVICE'));
+ const rain=html.slice(html.indexOf('function updateCanalRain('),html.indexOf('// 기상청 자료: now'));
+ const update=vm.runInContext(`${setters}\n${rain}\nupdateCanalRain`,vmContext);
+ const observed=at('2026-12-08T11:00');
+ update(1,observed);assert.equal(raining,true);assert.equal(timeout,50*60000);
+ timer();assert.equal(raining,false);
+ update(5,observed);assert.equal(raining,true);
+ for(const [code,time,stale] of [[0,observed],[3,observed],[1,observed,true],[1,now-3*3600000],[1,now+1000],[undefined,undefined]]){
+  update(code,time,stale);assert.equal(raining,false);assert.equal(timer,undefined);
+ }
+});

@@ -1337,6 +1337,11 @@
     // 비 표시 기준: 지금 이후 시간 중 강수확률 30% 이상이거나 실제 비 예보가 있는 시간만 봅니다(이미 지난 비는 빼요).
     const RAIN_PROBABILITY_MIN = 30;
     const UMBRELLA_PROBABILITY = 50;
+    const KMA_RAIN_TYPES = [1,2,4,5,6];
+    const WEATHER_OBSERVATION_MAX_AGE = 2*3600000;
+    const WEATHER_REFRESH_INTERVAL = 15*60000;
+    let canalRainTimer;
+    let lastWeatherRequestAt = 0;
     const UMBRELLA_ADVICE = {
       bag:'혹시 모르니 가방에 작은 우산 하나 넣어 두세요.',
       take:'비가 올 가능성이 높아요. 나갈 때 우산 챙기세요.',
@@ -1424,6 +1429,17 @@
       return { 1:'맑음', 3:'구름 많음', 4:'흐림' }[Number(sky)] || '날씨 확인';
     }
 
+    function updateCanalRain(pty, observedAt, stale = false) {
+      clearTimeout(canalRainTimer);
+      const age = Date.now() - observedAt;
+      const raining = !stale && KMA_RAIN_TYPES.includes(Number(pty)) && age >= 0 && age < WEATHER_OBSERVATION_MAX_AGE;
+      const root = document.documentElement;
+      root.toggleAttribute('data-canal-rain', raining);
+      if (raining) {
+        canalRainTimer = setTimeout(() => root.removeAttribute('data-canal-rain'), WEATHER_OBSERVATION_MAX_AGE - age);
+      }
+    }
+
     // 기상청 자료: now = 초단기실황(지금 실제 관측), today = 단기예보(오늘 최고·최저와 시간별 예보).
     function renderKmaWeather(now, today, { stale=false, fetchedAt=Date.now() }={}) {
       const nowBy = new Map(now.districts.map((district) => [district.name, district]));
@@ -1435,7 +1451,10 @@
       const { date, hour } = kstNowParts();
       const dateKey = date.replaceAll('-','');
       const observed = `${now.base.time.slice(0,2)}:${now.base.time.slice(2)}`;
-      const recentObservation = now.base.date === dateKey && Date.parse(`${date}T${observed}:00+09:00`) >= Date.now() - 2*3600000;
+      const observedDate = `${now.base.date.slice(0,4)}-${now.base.date.slice(4,6)}-${now.base.date.slice(6)}`;
+      const observedAt = Date.parse(`${observedDate}T${observed}:00+09:00`);
+      const recentObservation = now.base.date === dateKey && observedAt >= Date.now() - WEATHER_OBSERVATION_MAX_AGE;
+      updateCanalRain(center.pty, observedAt, stale);
       const upcoming = (district) => today.date === dateKey ? (district?.hours || []).filter((entry) => entry.time >= hour) : [];
       const thisHour = upcoming(centerToday)[0];
       // 이미 관측된 기온이 예보 최고·최저를 넘으면 관측값을 씁니다.
@@ -1446,9 +1465,9 @@
       $('#weather-range').textContent = `최고 ${max}° · 최저 ${min}° · 기상청 서울(종로) 기준`;
       renderRainDistricts(SEOUL_DISTRICTS.map(([name]) => {
         const hours = upcoming(todayBy.get(name)).map((entry) => ({ time:entry.time, pop:entry.pop,
-          wet:[1,2,4,5,6].includes(Number(entry.pty)), shower:Number(entry.pty) === 4, snow:[3,7].includes(Number(entry.pty)) }));
+          wet:KMA_RAIN_TYPES.includes(Number(entry.pty)), shower:Number(entry.pty) === 4, snow:[3,7].includes(Number(entry.pty)) }));
         // 지금 실제로 비가 오는 구는 '지금 비'로, 이후 비 예보가 있으면 함께 보여 줍니다.
-        if (recentObservation && [1,2,4,5,6].includes(Number(nowBy.get(name)?.pty))) {
+        if (recentObservation && KMA_RAIN_TYPES.includes(Number(nowBy.get(name)?.pty))) {
           return { name, level:'now', observedAt:observed, later:rainChipFor(name, hours.filter((entry) => entry.time > hour)) };
         }
         return rainChipFor(name, hours);
@@ -1469,7 +1488,7 @@
         if (!now?.ok || !today?.ok) return false;
         const fetchedAt = Date.now();
         renderKmaWeather(now, today, { fetchedAt });
-        localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ fetchedAt, kma:{ now, today } }));
+        try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ fetchedAt, kma:{ now, today } })); } catch {}
         return true;
       } catch (error) {
         return false;
@@ -1485,6 +1504,7 @@
       const maxTemperature = Math.round(Number(center?.daily?.temperature_2m_max?.[0]));
       const minTemperature = Math.round(Number(center?.daily?.temperature_2m_min?.[0]));
       if (![currentTemperature,maxTemperature,minTemperature].every(Number.isFinite)) throw new Error('서울 현재 날씨 값이 없습니다.');
+      updateCanalRain();
       $('#weather-temperature').textContent = `${currentTemperature}°`;
       $('#weather-condition').textContent = weatherCodeLabel(Number(center?.current?.weather_code));
       $('#weather-range').textContent = `최고 ${maxTemperature}° · 최저 ${minTemperature}° · 구청 인근 대표 좌표 기준`;
@@ -1511,11 +1531,15 @@
     async function loadSeoulWeather() {
       const weatherCard = $('#seoul-weather');
       const refreshButton = $('#weather-refresh');
+      if (refreshButton.disabled) return;
+      lastWeatherRequestAt = Date.now();
       let cached = null;
       try {
         cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
-        if (cached?.kma) renderKmaWeather(cached.kma.now, cached.kma.today, { stale:true, fetchedAt:cached.fetchedAt });
-        else if (cached?.results) renderSeoulWeather(cached.results,{stale:true,fetchedAt:cached.fetchedAt});
+        if (weatherCard.dataset.state !== 'ready') {
+          if (cached?.kma) renderKmaWeather(cached.kma.now, cached.kma.today, { stale:true, fetchedAt:cached.fetchedAt });
+          else if (cached?.results) renderSeoulWeather(cached.results,{stale:true,fetchedAt:cached.fetchedAt});
+        }
       } catch (error) {
         cached = null;
       }
@@ -1539,8 +1563,9 @@
         const results = await response.json();
         const fetchedAt = Date.now();
         renderSeoulWeather(results,{fetchedAt});
-        localStorage.setItem(WEATHER_CACHE_KEY,JSON.stringify({fetchedAt,results}));
+        try { localStorage.setItem(WEATHER_CACHE_KEY,JSON.stringify({fetchedAt,results})); } catch {}
       } catch (error) {
+        updateCanalRain();
         if (!cached) {
           weatherCard.dataset.state = 'error';
           $('#weather-temperature').textContent = '--°';
@@ -1549,6 +1574,10 @@
           $('#rain-district-count').textContent = '확인하지 못함';
           $('#weather-status').textContent = '날씨 자료를 불러오지 못했습니다. 새로고침 버튼을 눌러 다시 확인할 수 있습니다.';
           $('#rain-district-list').innerHTML = '<span class="weather-empty">날씨 자료를 확인하지 못했습니다.</span>';
+        } else if (weatherCard.dataset.state === 'ready') {
+          weatherCard.dataset.state = 'stale';
+          $('#weather-status').textContent = '연결이 원활하지 않아 이전에 확인한 날씨를 표시합니다.';
+          if (latestKmaWeather) latestKmaWeather.stale = true;
         }
       } finally {
         refreshButton.disabled = false;
@@ -2722,6 +2751,13 @@
     // Keep the remaining-task count current across midnight and when returning to the tab.
     window.setInterval(() => { if (!document.hidden) renderMetrics(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renderMetrics(); });
+    if (!IS_TEST_MODE) {
+      const refreshWeatherIfDue = () => {
+        if (!document.hidden && Date.now() - lastWeatherRequestAt >= WEATHER_REFRESH_INTERVAL) loadSeoulWeather();
+      };
+      window.setInterval(refreshWeatherIfDue, 60000);
+      document.addEventListener('visibilitychange', refreshWeatherIfDue);
+    }
   </script>
   <script src="assets/expense-habits-core.js"></script>
   <script src="assets/expense-habits.js"></script>
