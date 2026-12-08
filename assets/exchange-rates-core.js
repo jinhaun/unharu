@@ -22,6 +22,12 @@
     if(!Number.isFinite(amount)||!Number.isFinite(percent))return null;
     return {amount,percent,previousDate:previous.date,daily:Date.parse(row.date)-Date.parse(previous.date)===86400000};
   }
+  function liveQuote(body,currency,now=Date.now()){
+    if(!body?.ok || !Array.isArray(body.rates) || typeof body.updatedAt!=='string')return null;
+    const age=now-Date.parse(body.updatedAt);
+    if(!Number.isFinite(age) || age>5*60_000 || age< -60_000)return null;
+    return body.rates.find(row=>row?.code===currency.code && row.unit===currency.unit && Number.isFinite(row.krw) && row.krw>0) || null;
+  }
   function chartPoints(points,currency){
     if(!Array.isArray(points))return [];
     const unique=new Map();
@@ -47,5 +53,5 @@
     }
     return points;
   }
-  root.UNHARU_EXCHANGE_CORE = Object.freeze({currencies:Object.freeze(currencies),selection,validRate,comparison,chartPoints,chartGeometry,exampleHistory});
+  root.UNHARU_EXCHANGE_CORE = Object.freeze({currencies:Object.freeze(currencies),selection,validRate,liveQuote,comparison,chartPoints,chartGeometry,exampleHistory});
 })(globalThis);
