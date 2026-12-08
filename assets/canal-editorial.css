@@ -92,7 +92,7 @@ body {background:linear-gradient(145deg,#eaf0f8 0,transparent 680px),var(--canal
   margin-inline:auto;
   padding:24px var(--canal-gutter) 36px;
 }
-.main > :is(.topbar,.hero,.metrics,.workspace) {grid-column:1/-1;}
+.main > :is(.topbar,.hero,.metrics,.workspace,.calendar-card) {grid-column:1/-1;}
 .main > :is(.weather-card,.exchange-card) {min-width:0;margin:0;}
 .topbar {
   min-height:152px;
@@ -223,8 +223,9 @@ dialog:is(#day-details-dialog,#edit-dialog),.auth-card {background:var(--canal-p
   .nav {margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr));}
   .filter-nav button {min-height:38px;}
   .main {--canal-gutter:12px;padding-block:12px 22px;row-gap:12px;}
-  .topbar {padding:17px 16px;min-height:148px;align-content:space-between;align-items:flex-start;background-position:center,58% 55%;}
-  .topbar h1 {font-size:29px;}
+  .topbar {padding:13px 14px;min-height:0;gap:10px;align-items:center;background-position:center,58% 55%;}
+  .topbar h1 {font-size:26px;}
+  .topbar p {margin-top:5px;font-size:12px;}
   .topbar .top-actions {justify-content:flex-start;}
   .topbar .account-control {width:auto;order:0;}
   #seoul-weather,.main > .exchange-card {padding:13px;}
@@ -235,11 +236,23 @@ dialog:is(#day-details-dialog,#edit-dialog),.auth-card {background:var(--canal-p
   .main .metrics {gap:8px;}
   .metric:nth-child(n) {padding:10px 12px;min-height:64px;}
   .calendar-card {padding:10px;}
-  .calendar-head {padding:0;}
+  .calendar-head {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0;margin-bottom:8px;}
+  .calendar-head .month-title {grid-column:1/-1;}
+  .calendar-head #calendar-add-event {white-space:nowrap;padding-inline:10px;}
   .month-title h2 {font-size:22px;}
+  .calendar-entry-hint {margin-bottom:8px;}
   .day,.day:nth-child(7n+1),.day:nth-child(7n) {min-height:77px;padding:4px 2px;}
   .day .event:not(.trip):not(.trip-spacer) {font-size:10px;}
   .calendar-event-detail {display:none;}
+  .calendar-event-title {
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow:hidden;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    line-height:1.25;
+  }
   .event-completed {text-decoration:line-through;}
   .day-expense-total {padding-inline:2px;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 }

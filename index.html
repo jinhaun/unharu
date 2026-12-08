@@ -1853,10 +1853,13 @@
           const prefix = document.createElement('span');
           prefix.className = 'calendar-event-detail';
           prefix.textContent = `${completed ? '완료 · ' : ''}${item.type === 'certificate' ? '자격증 · ' : time ? `${time} ` : ''}`;
+          const title = document.createElement('span');
+          title.className = 'calendar-event-title';
+          title.textContent = item.title;
           const amount = document.createElement('span');
           amount.className = 'calendar-event-detail';
           if (item.type === 'expense' && item.amount !== null) amount.textContent = ` · ${formatMoney(item.amount)}`;
-          button.append(prefix, item.title, amount);
+          button.append(prefix, title, amount);
           button.classList.toggle('event-completed', Boolean(completed));
           button.setAttribute('aria-label', `${key} ${item.title}${completed ? ', 완료' : ''}, 이 기록 먼저 보기`);
           button.addEventListener('click', (event) => { event.stopPropagation(); openDayDetails(key,item.id); });
