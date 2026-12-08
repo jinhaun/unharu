@@ -1,6 +1,8 @@
 /* Draw the blues and warm lamplight of the canal photo into the calendar. */
 :root {
-  --canal-image:url('canal-blue-hour.webp');
+  --canal-day-image:url('canal-sunlit.webp');
+  --canal-night-image:url('canal-blue-hour.webp');
+  --canal-image:var(--canal-night-image);
   --canal-deep:#101c32;
   --canal-rail:#243a54;
   --canal-rail-line:#41536c;
@@ -28,6 +30,19 @@
   --purple:var(--canal-blue);
   --purple-dark:var(--canal-deep);
   --purple-soft:var(--canal-mist);
+}
+
+:root[data-canal-season="spring"] {
+  --canal-day-image:url('canal-spring-day.webp');
+  --canal-night-image:url('canal-spring-night.webp');
+}
+:root[data-canal-season="autumn"] {
+  --canal-day-image:url('canal-autumn-day.webp');
+  --canal-night-image:url('canal-autumn-night.webp');
+}
+:root[data-canal-season="winter"] {
+  --canal-day-image:url('canal-winter-day.webp');
+  --canal-night-image:url('canal-winter-night.webp');
 }
 
 body {background:linear-gradient(145deg,#eaf0f8 0,transparent 680px),var(--canal-cream);}

@@ -1,5 +1,6 @@
 /* Daylight restores the earlier teal-and-ivory palette. Layout is shared. */
 :root[data-canal-theme="day"] {
+  --canal-image:var(--canal-day-image);
   --canal-deep:#142e2e;
   --canal-rail:#193736;
   --canal-rail-line:#41605b;
@@ -31,7 +32,7 @@
 
 [data-canal-theme="day"] .topbar {
   border-color:#32504c;
-  background-image:linear-gradient(90deg,#142b2be8 0%,#142b2bc9 36%,#142b2b45 100%),var(--canal-image);
+  background-image:linear-gradient(90deg,#142b2be8 0%,#142b2bbd 32%,#142b2b1a 76%),var(--canal-image);
 }
 [data-canal-theme="day"] .topbar :is(.saved-status,.account-button,.signout-button) {background:#1c3836;border-color:#69847a;}
 [data-canal-theme="day"] .topbar .today-button {color:var(--canal-ink);background:#f8e7c7;border-color:#f8e7c7;}

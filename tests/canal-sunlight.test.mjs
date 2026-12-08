@@ -28,6 +28,7 @@ function startPage(iso, location = { hostname: 'unharu.vercel.app', search: '' }
   });
   return {
     get theme() { return root.dataset.canalTheme; },
+    get season() { return root.dataset.canalSeason; },
     get themeColor() { return meta.content; },
     get nextChange() { return timer?.at; },
     runTimer() { now = timer.at; timer.callback(); },
@@ -78,4 +79,31 @@ test('fixed themes are available only in the local design preview', () => {
   assert.equal(preview.nextChange, undefined);
   assert.equal(startPage(iso, { hostname: 'unharu.vercel.app', search }).theme, 'night');
   assert.equal(startPage(iso, { hostname: 'localhost', search: '?theme=day' }).theme, 'night');
+});
+
+test('the open page changes seasons at midnight in Korea', () => {
+  for (const [date, before, after] of [
+    ['2026-03-01', 'winter', 'spring'], ['2026-06-01', 'spring', 'summer'],
+    ['2026-09-01', 'summer', 'autumn'], ['2026-12-01', 'autumn', 'winter'],
+  ]) {
+    const midnight = Date.parse(`${date}T00:00:00+09:00`);
+    const page = startPage(new Date(midnight - minute).toISOString());
+    assert.equal(page.theme, 'night');
+    assert.equal(page.season, before);
+    assert.equal(page.nextChange, midnight);
+    page.runTimer();
+    assert.equal(page.theme, 'night');
+    assert.equal(page.season, after);
+    assert.ok(page.nextChange > midnight);
+  }
+});
+
+test('season previews can pair any season with daytime or nighttime', () => {
+  const iso = '2026-12-07T21:00:00+09:00';
+  const search = '?test=canal-editorial&season=spring&theme=day';
+  const preview = startPage(iso, { hostname: '127.0.0.1', search });
+  assert.equal(preview.season, 'spring');
+  assert.equal(preview.theme, 'day');
+  assert.equal(startPage(iso, { hostname: 'unharu.vercel.app', search }).season, 'winter');
+  assert.equal(startPage(iso, { hostname: '127.0.0.1', search: '?test=canal-editorial&season=rainy' }).season, 'winter');
 });

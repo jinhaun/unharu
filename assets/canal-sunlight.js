@@ -5,6 +5,7 @@
   const latitude = 37.5665 * Math.PI / 180;
   const longitude = 126.9780;
   const horizon = 90.833 * Math.PI / 180;
+  const seasonByMonth = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
 
   // NOAA solar position equations: https://gml.noaa.gov/grad/solcalc/solareqns.PDF
   function seoulSunTimes(koreaDate) {
@@ -29,17 +30,25 @@
   const root = document.documentElement;
   const themeColor = document.querySelector('meta[name="theme-color"]');
 
-  function applyTheme(theme) {
+  function seasonOn(koreaDate) {
+    return seasonByMonth[new Date(koreaDate).getUTCMonth()];
+  }
+
+  function applyTheme(theme, season) {
     root.dataset.canalTheme = theme;
+    root.dataset.canalSeason = season;
     if (themeColor) themeColor.content = theme === 'day' ? '#142e2e' : '#101c32';
   }
 
+  let fixedTheme;
+  let fixedSeason;
   if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     const preview = new URLSearchParams(location.search);
-    const theme = preview.get('theme');
-    if (preview.get('test') === 'canal-editorial' && (theme === 'day' || theme === 'night')) {
-      applyTheme(theme);
-      return;
+    if (preview.get('test') === 'canal-editorial') {
+      const theme = preview.get('theme');
+      const season = preview.get('season');
+      if (theme === 'day' || theme === 'night') fixedTheme = theme;
+      if (seasonByMonth.includes(season)) fixedSeason = season;
     }
   }
 
@@ -49,11 +58,21 @@
     const now = Date.now();
     // Represent the Seoul calendar date at nominal UTC midnight for the solar formula.
     const koreaDate = Math.floor((now + koreaOffset) / day) * day;
+    const season = fixedSeason || seasonOn(koreaDate);
+    if (fixedTheme) {
+      applyTheme(fixedTheme, season);
+      return;
+    }
+
     const { sunrise, sunset } = seoulSunTimes(koreaDate);
     const daylight = now >= sunrise && now < sunset;
-    applyTheme(daylight ? 'day' : 'night');
+    applyTheme(daylight ? 'day' : 'night', season);
 
-    const nextChange = now < sunrise ? sunrise : daylight ? sunset : seoulSunTimes(koreaDate + day).sunrise;
+    const tomorrow = koreaDate + day;
+    let nextChange = now < sunrise ? sunrise : daylight ? sunset : seoulSunTimes(tomorrow).sunrise;
+    if (!fixedSeason && seasonOn(tomorrow) !== season) {
+      nextChange = Math.min(nextChange, tomorrow - koreaOffset);
+    }
     changeTimer = setTimeout(refreshTheme, nextChange - now);
   }
 
