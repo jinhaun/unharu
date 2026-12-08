@@ -32,3 +32,10 @@
 .shared-week .group-card-who {display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--person)}
 .group-person-section > h4 {display:flex;align-items:center;gap:8px;color:var(--person)}
 .group-person-section > h4 .group-person-dot {width:12px;height:12px}
+.groups-body .group-calendar-control {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.group-calendar-control input {width:20px;height:20px;accent-color:#147580}
+#groups-calendar-status {margin:0 0 10px;color:#436069}
+.group-member {display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #d9e3e1;padding:4px 0}
+.group-member-name-form {flex-basis:100%;min-width:0;padding:4px 10px;background:#eef5f3;border-radius:8px}
+.day .event.group-calendar-event {background:#e6f5f0;color:#215747;border-color:#4c947b}
+@media(min-width:761px){.event.group-calendar-event::before {content:'그룹 · '}}

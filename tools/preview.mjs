@@ -56,6 +56,34 @@ function umbrellaPreview(html,{design=false,weather='clear'}={}){
   .replace('기상청 ${observed} 관측 · 오늘 남은 시간의 비 소식','예시 날씨 · 오늘 남은 시간의 비 소식')
   .replace('기상청 서울(종로) 기준','서울(종로) 예시');
 }
+function groupsCalendarPreview(html,memberView){
+ return html.replace('<script src="assets/groups.js"></script>',`<script>
+ (()=>{
+  const leader='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', member='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const isOwner=${!memberView}, user=isOwner?leader:member;
+  const group={id:'11111111-1111-4111-8111-111111111111',name:'예시 가족 그룹',is_owner:isOwner};
+  const names=new Map([[leader,'하루'],[member,'민지']]);
+  const range=window.UNHARU_SHARING_CORE.twoWeekRange();
+  const events=[{owner_id:member,event_id:'sample-appointment',title:'가족 저녁 모임',date:range.today,time:'18:30',notes:'기차역 앞에서 만나요.'},
+   {owner_id:leader,event_id:'sample-meeting',title:'주말 준비 모임',date:range.today,time:'15:00',notes:'장소는 단체 대화방에서 확인해요.'}];
+  window.DAYFLOW_GROUPS_PREVIEW_CLIENT={
+   auth:{getSession:async()=>({data:{session:{user:{id:user}}}}),onAuthStateChange(){}},
+   async rpc(name,args){
+    if(name==='dayflow_group_rename_member'){
+     if(!isOwner)return {data:{error:'OWNER_REQUIRED'}};
+     if(group.id!==args.p_group_id||!names.has(args.p_member_id))return {data:{error:'MEMBER_NOT_FOUND'}};
+     names.set(args.p_member_id,args.p_nickname);return {data:{nickname:args.p_nickname}};
+    }
+    if(args.p_action==='list')return {data:{groups:[group]}};
+    if(args.p_action==='detail')return {data:{...group,members:[...names].map(([id,nickname])=>({id,nickname,is_owner:id===leader,is_me:id===user}))}};
+    if(args.p_action==='events')return {data:{events:events.map(event=>({...event,nickname:names.get(event.owner_id)})),start:range.start,end:range.end}};
+    if(args.p_action==='event_groups')return {data:{group_ids:[]}};
+    return {data:{error:'INVALID_INPUT'}};
+   }
+  };
+ })();
+ </script><script src="assets/groups.js"></script>`);
+}
 http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');
@@ -71,6 +99,7 @@ http.createServer(async(req,res)=>{
   let data=await readFile(full);
   const preview=url.searchParams.get('test');
   if(relative==='index.html'&&['umbrella','canal-editorial'].includes(preview))data=umbrellaPreview(data.toString('utf8'),{design:preview==='canal-editorial',weather:url.searchParams.get('weather')});
+  if(relative==='index.html'&&preview==='groups-calendar')data=groupsCalendarPreview(umbrellaPreview(data.toString('utf8'),{design:true}),url.searchParams.get('role')==='member');
   res.writeHead(200,{'Content-Type':types[path.extname(full)]||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
   res.end(data);
  }catch{res.writeHead(404);res.end('Not found');}

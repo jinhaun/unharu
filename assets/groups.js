@@ -1,8 +1,11 @@
 (function(){
  'use strict';
  const core=window.DAYFLOW_GROUPS_CORE,dates=window.UNHARU_SHARING_CORE,q=id=>document.getElementById(id);
+ const preview=typeof IS_TEST_MODE!=='undefined'&&IS_TEST_MODE&&window.DAYFLOW_GROUPS_PREVIEW_CLIENT;
+ const client=preview||window.DAYFLOW_SUPABASE_CLIENT;
  const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
- let epoch=0,owner='',groups=[],active='',detail=null,busy=false,shareReady=false,returnFocus=null,selectionSequence=0;
+ let epoch=0,owner='',groups=[],active='',detail=null,busy=false,shareReady=false,returnFocus=null,selectionSequence=0,editingName=false;
+ let calendarOn=new Set(),calendarByGroup=new Map(),calendarItems=[],calendarSequence=0,calendarLoading=false;
  const menu=make('button','그룹 일정');menu.type='button';menu.id='groups-menu';q('sharing-inbox-menu').after(menu);
  const dialog=make('dialog');dialog.id='groups-dialog';dialog.setAttribute('aria-labelledby','groups-title');
  dialog.innerHTML=`<div class="dialog-head"><h2 id="groups-title">함께 보는 그룹 일정</h2><button id="groups-close" type="button" class="close-button" aria-label="그룹 일정 닫기">×</button></div>
@@ -14,7 +17,8 @@
  <p>코드를 받은 로그인 사용자는 그룹에 참여할 수 있습니다. 믿을 수 있는 사람에게만 전달해 주세요. 참여하면 선택해 공유된 지난 일정도 이번 주 범위에서 볼 수 있습니다.</p></details>
  <div id="groups-invite" hidden><label for="groups-new-code">초대 코드 — 이 화면에서 복사해 전달하세요</label><input id="groups-new-code" readonly><button id="groups-copy" type="button">코드 복사</button><p>창을 닫으면 코드를 숨깁니다. 다시 필요하면 그룹장이 재발급할 수 있습니다.</p></div>
  <section><h3>참여한 그룹</h3><label for="groups-list">볼 그룹 선택</label><select id="groups-list"><option value="">그룹을 선택하세요</option></select><button id="groups-refresh" type="button">그룹 새로고침</button>
- <div id="groups-detail" hidden><h4 id="groups-name-view"></h4><div id="groups-members"></div><div class="groups-actions"><button id="groups-rotate" type="button">초대 코드 재발급</button><button id="groups-leave" type="button">그룹 탈퇴</button><button id="groups-delete" type="button">그룹 삭제</button></div>
+ <div id="groups-detail" hidden><h4 id="groups-name-view"></h4><label class="group-calendar-control"><input id="groups-calendar-toggle" type="checkbox" role="switch"> 내 달력에 표시</label>
+ <p id="groups-calendar-status" role="status" aria-live="polite"></p><div id="groups-members"></div><div class="groups-actions"><button id="groups-rotate" type="button">초대 코드 재발급</button><button id="groups-leave" type="button">그룹 탈퇴</button><button id="groups-delete" type="button">그룹 삭제</button></div>
  <h4>이번 주 · 다음 주 일정</h4><p id="groups-range"></p><div id="groups-events"></div></div></section>
  <section><h3>내 일정의 그룹 공유 설정</h3><label for="groups-event">공유할 내 일정</label><select id="groups-event"><option value="">일정을 선택하세요</option></select><div id="groups-event-preview"></div>
  <fieldset id="groups-targets"><legend>이 일정을 보여줄 그룹</legend></fieldset><button id="groups-save" type="button" disabled>선택한 그룹에 공유 설정 저장</button>
@@ -26,16 +30,62 @@
  q('parse-button').before(inline);
  const note=text=>q('groups-status').textContent=text;
  const current=version=>version===epoch;
- function loggedIn(){return !!owner&&!!window.DAYFLOW_CLOUD?.ready();}
- async function rpc(action,args={},version=epoch){
+ function loggedIn(){return !!owner&&(!!preview||!!window.DAYFLOW_CLOUD?.ready());}
+ async function call(name,args,version){
   if(!loggedIn())throw Error('LOGIN_REQUIRED');
-  const reply=await window.DAYFLOW_SUPABASE_CLIENT.rpc('dayflow_groups',{p_action:action,p_args:args});
+  const reply=await client.rpc(name,args);
   if(!current(version))throw Error('STALE_ACCOUNT');
   if(reply.error)throw reply.error;
   if(reply.data?.error)throw Error(reply.data.error);
   if(!reply.data||typeof reply.data!=='object')throw Error('INVALID_RESPONSE');
   return reply.data;
  }
+ function rpc(action,args={},version=epoch){return call('dayflow_groups',{p_action:action,p_args:args},version);}
+ const calendarKey=()=>`unharu-groups-on-calendar${preview?'-test':''}:${owner}`;
+ function renderCalendarStatus(text){
+  q('groups-calendar-toggle').checked=calendarOn.has(active);
+  q('groups-calendar-status').textContent=text||(calendarOn.has(active)?'공유된 그룹원 일정이 내 달력에 표시됩니다.':'내 달력에서 이 그룹 일정을 숨기고 있습니다.');
+ }
+ function received(){return loggedIn()?calendarItems:[];}
+ function updateCalendar(){
+  const next=core.calendarEvents([...calendarByGroup.values()],owner,dates.twoWeekRange());
+  if(JSON.stringify(next)===JSON.stringify(calendarItems))return;
+  calendarItems=next;
+  if(typeof renderView==='function')renderView();
+  const day=q('day-details-dialog');
+  if(day?.open&&day.dataset.date&&typeof renderDayDetails==='function')renderDayDetails(day.dataset.date);
+ }
+ async function refreshCalendar(force=false){
+  if(!loggedIn()||!calendarOn.size||document.hidden||(calendarLoading&&!force))return;
+  const version=epoch,sequence=++calendarSequence;
+  calendarLoading=true;
+  try{
+   const data=await rpc('list',{},version);
+   if(sequence!==calendarSequence)return;
+   const enabled=(data.groups||[]).filter(group=>calendarOn.has(group.id));
+   const replies=await Promise.allSettled(enabled.map(async group=>({group,events:(await rpc('events',{group_id:group.id},version)).events||[]})));
+   if(!current(version)||sequence!==calendarSequence)return;
+   calendarByGroup=new Map(replies.filter(reply=>reply.status==='fulfilled').map(({value})=>[value.group.id,value]));
+   if(dialog.open&&calendarOn.has(active))renderCalendarStatus(calendarByGroup.has(active)?'':'이 그룹의 일정을 불러오지 못했습니다.');
+  }catch(error){
+   if(!current(version)||sequence!==calendarSequence)return;
+   calendarByGroup.clear();
+   if(dialog.open&&calendarOn.has(active))renderCalendarStatus(core.errorText(error));
+  }finally{
+   if(current(version)&&sequence===calendarSequence){calendarLoading=false;updateCalendar();}
+  }
+ }
+ function setCalendarVisibility(groupId,show){
+  if(show)calendarOn.add(groupId);
+  else {calendarOn.delete(groupId);calendarByGroup.delete(groupId);}
+  try{localStorage.setItem(calendarKey(),JSON.stringify([...calendarOn]));}catch{}
+  calendarSequence++;calendarLoading=false;
+  updateCalendar();refreshCalendar(true);
+ }
+ q('groups-calendar-toggle').addEventListener('change',()=>{
+  if(!detail||!loggedIn())return;
+  setCalendarVisibility(active,q('groups-calendar-toggle').checked);renderCalendarStatus();
+ });
  function setBusy(value){
   busy=value;dialog.setAttribute('aria-busy',String(value));
   dialog.querySelectorAll('button:not(#groups-close),select,input').forEach(el=>el.disabled=value);
@@ -60,7 +110,11 @@
   q('groups-list').value=groups.some(g=>g.id===active)?active:'';
   quickStatus();
  }
- async function loadGroups(version){const data=await rpc('list',{},version);groups=(data.groups||[]).filter(g=>core.uuid(g.id));fillGroups();}
+ async function loadGroups(version){
+  const data=await rpc('list',{},version);groups=(data.groups||[]).filter(g=>core.uuid(g.id));fillGroups();
+  for(const id of calendarByGroup.keys())if(!groups.some(group=>group.id===id))calendarByGroup.delete(id);
+  updateCalendar();
+ }
  function fillEvents(preferred=''){
   q('groups-event').replaceChildren(new Option('일정을 선택하세요',''));
   items.filter(core.canShare).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).forEach(item=>q('groups-event').add(new Option(`${item.date||'날짜 미정'} · ${item.title}`,item.id)));
@@ -76,12 +130,39 @@
   groups.forEach(g=>{const label=make('label'),input=make('input');input.type='checkbox';input.value=g.id;input.checked=data.group_ids?.includes(g.id)||false;label.append(input,make('span',g.name));q('groups-targets').append(label);});
   shareReady=groups.length>0;q('groups-save').disabled=busy||!shareReady;
  }
+ function editMemberName(member,row,trigger){
+  if(editingName||busy)return;
+  editingName=true;trigger.hidden=true;
+  const groupId=active,form=make('form'),label=make('label',`${member.nickname} 님의 새 이름`),input=make('input');
+  form.className='group-member-name-form';input.type='text';input.maxLength=30;input.required=true;input.value=member.nickname;
+  label.append(input);
+  const save=make('button','저장'),cancel=make('button','취소');save.type='submit';cancel.type='button';
+  form.append(label,save,cancel);row.append(form);input.focus();input.select();
+  function closeEditor(){editingName=false;form.remove();trigger.hidden=false;trigger.focus();}
+  cancel.addEventListener('click',closeEditor);
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   const nickname=input.value.trim();
+   if(!nickname){note(core.errorText(Error('INVALID_NICKNAME')));input.focus();return;}
+   return run(async version=>{
+    try{await call('dayflow_group_rename_member',{p_group_id:groupId,p_member_id:member.id,p_nickname:nickname},version);}
+    catch(error){if(current(version))note(core.errorText(error));return;}
+    await refreshDetail(version);
+    if(calendarOn.has(groupId))await refreshCalendar(true);
+    note('그룹에서 보이는 이름을 바꿨습니다.');
+    q('groups-name-view').focus({preventScroll:true});
+   });
+  });
+ }
  function renderGroup(data,events){
-  detail=data;q('groups-detail').hidden=false;q('groups-name-view').textContent=data.name;
+  detail=data;q('groups-detail').hidden=false;q('groups-name-view').textContent=data.name;q('groups-name-view').tabIndex=-1;
+  renderCalendarStatus();
   q('groups-members').replaceChildren();
   data.members.forEach((member,index)=>{
-   const row=make('p',member.nickname+(member.is_me?' (나)':'')+(member.is_owner?' · 그룹장':''));
-   const dot=make('span');dot.className='group-person-dot';dot.style.setProperty('--person',PERSON_COLORS[index%PERSON_COLORS.length]);dot.setAttribute('aria-hidden','true');row.prepend(dot,' ');
+   const row=make('div');row.className='group-member';
+   const name=make('span',member.nickname+(member.is_me?' (나)':'')+(member.is_owner?' · 그룹장':''));
+   const dot=make('span');dot.className='group-person-dot';dot.style.setProperty('--person',PERSON_COLORS[index%PERSON_COLORS.length]);dot.setAttribute('aria-hidden','true');row.append(dot,name);
+   if(data.is_owner){const rename=make('button','이름 바꾸기');rename.type='button';rename.setAttribute('aria-label',`${member.nickname} 이름 바꾸기`);rename.addEventListener('click',()=>editMemberName(member,row,rename));row.append(rename);}
    if(data.is_owner&&!member.is_owner){const btn=make('button','내보내기');btn.type='button';btn.setAttribute('aria-label',member.nickname+' 내보내기');btn.addEventListener('click',()=>{
     if(!confirm(`${member.nickname} 님을 내보낼까요? 그 사람의 그룹 공유도 종료하고 기존 초대 코드를 무효화합니다.`))return;
     run(async version=>{const result=await rpc('remove',{group_id:active,member_id:member.id},version);invite(result.code);await refreshDetail(version);note('구성원을 내보내고 초대 코드를 재발급했습니다.');});
@@ -150,10 +231,10 @@
   }
  }
  async function refreshDetail(version){
-  q('groups-events').replaceChildren();q('groups-detail').hidden=true;detail=null;
+  q('groups-events').replaceChildren();q('groups-detail').hidden=true;detail=null;editingName=false;
   if(!active||!groups.some(g=>g.id===active))return;
   const groupId=active,data=await rpc('detail',{group_id:groupId},version),events=await rpc('events',{group_id:groupId},version);
-  if(active===groupId)renderGroup(data,events);
+  if(active===groupId&&dialog.open)renderGroup(data,events);
  }
  async function refresh(version,preferred=q('groups-event').value){await loadGroups(version);fillEvents(preferred);await loadEvent(version);await refreshDetail(version);}
  function open(eventId=''){
@@ -162,7 +243,7 @@
   return run(async version=>{await refresh(version,typeof eventId==='string'?eventId:'');note(groups.length?'그룹을 선택해 일정을 보거나 내 일정의 공유 범위를 설정하세요.':'아직 참여한 그룹이 없습니다. 그룹을 만들거나 받은 코드로 참여하세요.');});
  }
  menu.addEventListener('click',()=>open());q('groups-close').addEventListener('click',()=>dialog.close());
- dialog.addEventListener('close',()=>{hideCode();q('groups-events').replaceChildren();returnFocus?.focus?.();});
+ dialog.addEventListener('close',()=>{editingName=false;hideCode();q('groups-events').replaceChildren();q('groups-members').replaceChildren();returnFocus?.focus?.();});
  q('groups-create').addEventListener('click',()=>run(async version=>{
   const name=q('groups-name').value.trim(),nickname=q('groups-nickname').value.trim();
   if(!name)throw Error('INVALID_NAME');if(!nickname)throw Error('INVALID_NICKNAME');
@@ -186,7 +267,7 @@
  q('groups-rotate').addEventListener('click',()=>{if(!confirm('초대 코드를 재발급할까요? 기존 코드는 더 이상 참여에 사용할 수 없습니다. 현재 구성원은 유지됩니다.'))return;run(async version=>{const data=await rpc('rotate',{group_id:active},version);invite(data.code);note('초대 코드를 재발급했습니다.');});});
  for(const action of ['leave','delete'])q('groups-'+action).addEventListener('click',()=>{
   if(!confirm(action==='leave'?'그룹에서 탈퇴할까요? 내 일정의 이 그룹 공유도 종료됩니다. 원래 일정은 남습니다.':'그룹과 그룹 내 공유 연결을 삭제할까요? 구성원들의 원래 일정은 삭제하지 않습니다.'))return;
-  run(async version=>{await rpc(action,{group_id:active},version);active='';hideCode();await refresh(version);note(action==='leave'?'탈퇴했습니다.':'그룹을 삭제했습니다.');});
+  run(async version=>{const groupId=active;await rpc(action,{group_id:groupId},version);setCalendarVisibility(groupId,false);active='';hideCode();await refresh(version);note(action==='leave'?'탈퇴했습니다.':'그룹을 삭제했습니다.');});
  });
  q('quick-groups-load').addEventListener('click',async()=>{const version=epoch,button=q('quick-groups-load');button.disabled=true;
   try{await loadGroups(version);quickStatus();}
@@ -214,13 +295,27 @@
   }
  }
  function modeChanged(){inline.hidden=inputMode==='expense';if(inline.hidden){clearQuick();quickStatus();}}
- function accountChanged(session){const next=session?.user?.id||'';if(next===owner)return;epoch++;selectionSequence++;owner=next;groups=[];active='';detail=null;shareReady=false;busy=false;
+ function accountChanged(session){const next=session?.user?.id||'';if(next===owner)return;epoch++;selectionSequence++;owner=next;groups=[];active='';detail=null;shareReady=false;busy=false;editingName=false;
+  calendarSequence++;calendarLoading=false;calendarOn=new Set();calendarByGroup.clear();updateCalendar();
+  if(owner){try{const saved=JSON.parse(localStorage.getItem(calendarKey())||'[]');if(Array.isArray(saved))calendarOn=new Set(saved.filter(core.uuid));}catch{}}
   dialog.close();hideCode();q('groups-events').replaceChildren();q('groups-members').replaceChildren();q('groups-detail').hidden=true;
   q('groups-event-preview').replaceChildren();q('groups-targets').replaceChildren(make('legend','이 일정을 보여줄 그룹'));q('groups-event').replaceChildren(new Option('일정을 선택하세요',''));
   q('groups-nickname').value=q('groups-code').value=q('groups-name').value='';fillGroups();note('');q('quick-groups-status').textContent='';q('quick-groups-load').disabled=false;setBusy(false);
+  refreshCalendar();
  }
- const client=window.DAYFLOW_SUPABASE_CLIENT;if(client){client.auth.onAuthStateChange((_event,session)=>window.setTimeout(()=>accountChanged(session),0));const version=epoch;client.auth.getSession().then(({data})=>{if(current(version))accountChanged(data?.session);}).catch(()=>{});}
- function autoRefresh(){if(dialog.open&&loggedIn()&&!document.hidden&&!busy)run(async version=>{await refreshDetail(version);note('그룹 일정을 다시 확인했습니다.');});}
- window.addEventListener('focus',autoRefresh);document.addEventListener('visibilitychange',()=>{if(document.hidden)q('groups-events').replaceChildren();else autoRefresh();});window.setInterval(autoRefresh,60000);
- window.DAYFLOW_GROUPS={open,prepare,complete,modeChanged};modeChanged();
+ if(client){client.auth.onAuthStateChange((_event,session)=>window.setTimeout(()=>accountChanged(session),0));const version=epoch;client.auth.getSession().then(({data})=>{if(current(version))accountChanged(data?.session);}).catch(()=>{});}
+ function autoRefresh(){
+  refreshCalendar();
+  if(dialog.open&&loggedIn()&&!document.hidden&&!busy&&!editingName)run(async version=>{await refreshDetail(version);note('그룹 일정을 다시 확인했습니다.');});
+ }
+ window.addEventListener('focus',autoRefresh);document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){q('groups-events').replaceChildren();calendarSequence++;calendarLoading=false;calendarByGroup.clear();updateCalendar();}
+  else autoRefresh();
+ });window.setInterval(autoRefresh,60000);
+ if(client&&'MutationObserver' in window){
+  const app=document.querySelector('.app');
+  const observer=new MutationObserver(()=>{if(!app.hidden)refreshCalendar();});
+  observer.observe(app,{attributes:true,attributeFilter:['hidden']});
+ }
+ window.DAYFLOW_GROUPS={open,prepare,complete,modeChanged,received};modeChanged();
 })();

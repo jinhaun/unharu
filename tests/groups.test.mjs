@@ -12,6 +12,13 @@ test('missing database configuration and network errors never claim completion o
  assert.match(core.errorText({code:'PGRST202'}),/설정이 아직 필요/);
  assert.equal(core.errorText(new Error('a-secret')).includes('a-secret'),false);
 });
+test('calendar shares are read only, deduplicated, and exclude own and past events',()=>{
+ const share={owner_id:G,event_id:'one',title:'만남',date:'2026-10-08',time:'10:00',nickname:'가족',amount:1000};
+ const rows=core.calendarEvents([{group:{name:'가족 그룹'},events:[share,{...share,owner_id:A},{...share,event_id:'old',date:'2026-10-07'}]},
+  {group:{name:'친구 그룹'},events:[share]}],A,{today:'2026-10-08',end:'2026-10-18'});
+ assert.equal(rows.length,1);assert.equal(rows[0].type,'shared');assert.equal(rows[0].groupName,'가족 그룹');assert.equal(rows[0].groupNickname,'가족');
+ assert.equal(rows[0].amount,undefined);
+});
 function harness(){
  const nodes=new Map(),listeners={};let authHandler;
  class Element{
@@ -40,6 +47,18 @@ test('no automatic requests on startup; opening loads only own group metadata an
  const h=harness();await h.settle();assert.equal(h.calls.length,0);await h.window.DAYFLOW_GROUPS.open(event.id);
  assert.equal(h.q('groups-dialog').open,true);assert.equal(h.q('groups-event').children.length,2);
  assert.equal(h.calls.some(c=>c.p_action==='set_event_groups'),false);assert.equal(h.q('groups-save').disabled,false);
+});
+test('turning off a group discards an in-flight calendar response',async()=>{
+ const h=harness();await h.settle();await h.window.DAYFLOW_GROUPS.open();
+ h.q('groups-list').value=G;await h.q('groups-list').fire('change');await h.settle();
+ let finish;
+ h.reply=({p_action})=>p_action==='list'?{data:{groups:h.groups}}:new Promise(resolve=>{finish=resolve;});
+ const toggle=h.q('groups-calendar-toggle');toggle.checked=true;await toggle.fire('change');await h.settle();
+ assert.equal(typeof finish,'function');
+ toggle.checked=false;await toggle.fire('change');
+ const date=h.window.UNHARU_SHARING_CORE.twoWeekRange().today;
+ finish({data:{events:[{owner_id:G,event_id:'late',title:'늦게 온 일정',date}]}});
+ await h.settle();assert.equal(h.window.DAYFLOW_GROUPS.received().length,0);
 });
 test('group selection and confirm is required before inline sharing; cancellation saves nothing',async()=>{
  const h=harness();await h.settle();assert.equal(h.window.DAYFLOW_GROUPS.prepare([event]),null);

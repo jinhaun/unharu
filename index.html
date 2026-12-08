@@ -1743,7 +1743,7 @@
 
     function filteredItems() {
       const visibleItems = showCertificates ? [...items, ...selectedCertificateItems()] : items;
-      if (activeFilter === 'all') return [...visibleItems,...(window.DAYFLOW_SHARING?.received()||[])];
+      if (activeFilter === 'all') return [...visibleItems,...(window.DAYFLOW_SHARING?.received()||[]),...(window.DAYFLOW_GROUPS?.received()||[])];
       if (activeFilter === 'review') return items.filter((item) => item.review);
       const typeItems = items.filter((item) => item.type === activeFilter);
       if (activeFilter !== 'expense' || expenseCategoryFilter === 'all') return typeItems;
@@ -1873,7 +1873,11 @@
         }
         const shownTrips = dayTrips.filter((item) => tripRows.get(item.id) < 3).length;
         // 기존 표시 순서 규칙(dayItems.slice(0,3))은 유지하면서 묶음 목록을 사용합니다.
-        displayDayItems.filter((item) => !tripRows.has(item.id)).slice(0, Math.max(0, 3 - tripLines)).forEach((item) => {
+        const unstackedItems = displayDayItems.filter((item) => !tripRows.has(item.id));
+        const shownItems = unstackedItems.slice(0, Math.max(0, 3 - tripLines));
+        const firstGroupItem = unstackedItems.find((item) => item.groupName);
+        if (firstGroupItem && !shownItems.includes(firstGroupItem) && !shownItems.some((item) => item.groupName)) shownItems.push(firstGroupItem);
+        shownItems.forEach((item) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = `event ${item.type}`;
@@ -1890,13 +1894,14 @@
           if (item.type === 'expense' && item.amount !== null) amount.textContent = ` · ${formatMoney(item.amount)}`;
           button.append(prefix, title, amount);
           button.classList.toggle('event-completed', Boolean(completed));
-          button.setAttribute('aria-label', `${key} ${item.title}${completed ? ', 완료' : ''}, 이 기록 먼저 보기`);
+          if(item.groupName){button.classList.add('group-calendar-event');button.title=`${item.groupName} · ${item.groupNickname}`;}
+          button.setAttribute('aria-label', `${key} ${item.title}${completed ? ', 완료' : ''}${item.groupName ? `, ${item.groupName} · ${item.groupNickname}` : ''}, 이 기록 먼저 보기`);
           button.addEventListener('click', (event) => { event.stopPropagation(); openDayDetails(key,item.id); });
           cell.append(button);
         });
         const dayCount = displayDayItems.length;
         // 기존 더보기 계산(const dayCount = dayItems.length)은 묶음 목록 기준으로 동일하게 동작합니다.
-        const shownCount = shownTrips + Math.min(displayDayItems.length - dayTrips.length, Math.max(0, 3 - tripLines));
+        const shownCount = shownTrips + shownItems.length;
         if (dayCount > shownCount) {
           const more = document.createElement('span');
           more.className = 'day-more';
@@ -1935,7 +1940,13 @@
     function openDayDetails(key, selectedId=null) {
       window.DAYFLOW_DATE_ENTRY?.open(key);
       $('#day-details-dialog').dataset.date=key;
-      const daySource = [...items, ...(showCertificates ? selectedCertificateItems() : []),...(window.DAYFLOW_SHARING?.received()||[])]
+      const selected=renderDayDetails(key,selectedId);
+      if (!$('#day-details-dialog').open) $('#day-details-dialog').showModal();
+      if(selected){$('#day-entry-records')?.click();$('#day-details-list').querySelector('.selected-record')?.focus();}
+    }
+
+    function renderDayDetails(key, selectedId=null) {
+      const daySource = [...items, ...(showCertificates ? selectedCertificateItems() : []),...(window.DAYFLOW_SHARING?.received()||[]),...(window.DAYFLOW_GROUPS?.received()||[])]
         .filter((item) => typeof coversDate === 'function' ? coversDate(item, key) : item.date === key);
       const groupForDisplay = typeof groupTransitItemsForDisplay === 'function' ? groupTransitItemsForDisplay : (source) => source;
       const dayItems = (selectedId ? daySource : groupForDisplay(daySource)).sort(compareDayItems);
@@ -1959,7 +1970,8 @@
         if(selectedId===item.id){row.classList.add('selected-record');row.tabIndex=-1;row.setAttribute('aria-label',`선택한 기록: ${item.title}`);}
         const meta = document.createElement('div');
         meta.className = 'day-detail-meta';
-        meta.textContent = item.type === 'trip' && window.DAYFLOW_TRIP ? `${window.DAYFLOW_TRIP.range(item)} · 여행 · ${window.DAYFLOW_TRIP.label(item)}` : `${window.DAYFLOW_TASK_TIME?.format(item) || item.time || '시간 미정'} · ${detailLabels[item.type] || '기록'}${item.type === 'expense' ? ` · ${itemExpenseCategory(item)}` : ''}${item.recurrence ? ' · 반복' : ''}${item.review ? ' · 확인 필요' : ''}`;
+        const typeLabel = item.groupName ? `${item.groupName} · ${item.groupNickname} · 읽기 전용` : detailLabels[item.type] || '기록';
+        meta.textContent = item.type === 'trip' && window.DAYFLOW_TRIP ? `${window.DAYFLOW_TRIP.range(item)} · 여행 · ${window.DAYFLOW_TRIP.label(item)}` : `${window.DAYFLOW_TASK_TIME?.format(item) || item.time || '시간 미정'} · ${typeLabel}${item.type === 'expense' ? ` · ${itemExpenseCategory(item)}` : ''}${item.recurrence ? ' · 반복' : ''}${item.review ? ' · 확인 필요' : ''}`;
         const title = document.createElement('h3');
         title.textContent = item.title;
         if (item.completed && ['task','meeting'].includes(item.type)) title.textContent += ' · 완료';
@@ -1998,8 +2010,7 @@
         row.append(action);
         root.append(row);
       });
-      if (!$('#day-details-dialog').open) $('#day-details-dialog').showModal();
-      if(selectedIndex>=0){$('#day-entry-records')?.click();root.querySelector('.selected-record')?.focus();}
+      return selectedIndex>=0;
     }
 
     $('#close-day-details').addEventListener('click', () => $('#day-details-dialog').close());
@@ -2024,13 +2035,14 @@
         const row = document.createElement('article');
         row.className = 'record';
         const dateText = item.type === 'trip' && TRIP ? TRIP.range(item) : item.date ? item.date.slice(5).replace('-','.') : '날짜 미정';
-        row.innerHTML = `<time>${dateText}${item.time || item.endTimeUnknown ? `<br>${escapeHtml(window.DAYFLOW_TASK_TIME?.format(item) || item.time)}` : ''}</time><div><strong>${escapeHtml(item.title)}</strong><span class="badge ${item.type}">${detailLabels[item.type]}</span>${item.type === 'expense' ? `<span class="badge category-mark">${escapeHtml(itemExpenseCategory(item))}</span>` : ''}${item.recurrence ? '<span class="badge repeat-mark">반복</span>' : ''}${item.review ? '<span class="badge review-mark">확인 필요</span>' : ''}<br><span>${item.type === 'expense' && item.amount !== null ? formatMoney(item.amount) : escapeHtml(item.notes || '')}</span></div>`;
+        const typeLabel = item.groupName ? escapeHtml(`${item.groupName} · ${item.groupNickname}`) : detailLabels[item.type];
+        row.innerHTML = `<time>${dateText}${item.time || item.endTimeUnknown ? `<br>${escapeHtml(window.DAYFLOW_TASK_TIME?.format(item) || item.time)}` : ''}</time><div><strong>${escapeHtml(item.title)}</strong><span class="badge ${item.type}">${typeLabel}</span>${item.type === 'expense' ? `<span class="badge category-mark">${escapeHtml(itemExpenseCategory(item))}</span>` : ''}${item.recurrence ? '<span class="badge repeat-mark">반복</span>' : ''}${item.review ? '<span class="badge review-mark">확인 필요</span>' : ''}<br><span>${item.type === 'expense' && item.amount !== null ? formatMoney(item.amount) : escapeHtml(item.notes || '')}</span></div>`;
         const edit = document.createElement('button');
         if (item.completed && ['task','meeting'].includes(item.type)) { const mark=document.createElement('span');mark.className='guide-done';mark.textContent='완료';row.querySelector('strong')?.append(mark); }
         edit.type = 'button';
         edit.className = 'edit-button';
         edit.textContent = item.transitGroup ? '개별 기록 보기' : item.type === 'shared'?'공유 · 읽기 전용':item.type === 'certificate' ? '공식 안내' : '수정';
-        edit.addEventListener('click', () => item.transitGroup ? openDayDetails(item.date, item.transitGroup[0]?.id) : item.type === 'shared'?openDayDetails(item.date):item.type === 'certificate' ? window.open(item.officialUrl,'_blank','noopener') : openEdit(item.id));
+        edit.addEventListener('click', () => item.transitGroup ? openDayDetails(item.date, item.transitGroup[0]?.id) : item.type === 'shared'?openDayDetails(item.date,item.id):item.type === 'certificate' ? window.open(item.officialUrl,'_blank','noopener') : openEdit(item.id));
         row.append(edit);
         root.append(row);
       });
