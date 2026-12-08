@@ -24,6 +24,19 @@ test('each choice overrides only the app font variable and keeps NanumSquare as 
  for(const id of choices)assert.match(css,new RegExp(`:root\\[data-font="${id}"\\] \\{ --app-font:`));
  assert.match(read('assets/fonts.css'),/--app-font: "NanumSquare"/);
 });
+test('the ten Noonnu choices use bundled web fonts and carry redistribution terms',()=>{
+ const css=read('assets/font-choices.css'),js=read('assets/font-choice.js');
+ const fontIds=['maru-buri','gowun-batang','nanum-myeongjo','gowun-dodum','jua','do-hyeon','black-han-sans','kirang-haerang','yeon-sung','nanum-pen'];
+ for(const id of fontIds){
+  const source=css.match(new RegExp(`url\\("\\./(fonts/choices/${id}/[^\"]+)"\\)`))?.[1];
+  assert.ok(source,id);
+  const blob=fs.readFileSync(path.join(root,'assets',source));
+  assert.ok(['wOFF','wOF2','\x00\x01\x00\x00'].includes(blob.toString('latin1',0,4)),id);
+  assert.match(read(`assets/fonts/choices/${id}/${id==='maru-buri'?'NOTICE.txt':'OFL.txt'}`),/Open Font License/i);
+  assert.match(css,new RegExp(`:root\\[data-font="${id}"\\] \\{ --app-font:`));
+  assert.ok(js.includes(`id: '${id}'`));
+ }
+});
 test('font menu, styles and script are wired into the page after auth',()=>{
  const html=read('index.html');
  assert.match(html,/href="assets\/font-choices.css"/);

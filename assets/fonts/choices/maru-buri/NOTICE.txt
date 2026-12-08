@@ -1,0 +1,7 @@
+Maru Buri (마루 부리), copyright NAVER Corporation and NAVER Culture Foundation.
+Unmodified official web font:
+https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2
+
+Licensed under the SIL Open Font License, Version 1.1.
+The full license and reserved font names, including MaruBuri, are in ../../OFL.txt.
+Official notice: https://hangeul.naver.com/font

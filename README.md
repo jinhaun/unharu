@@ -73,7 +73,7 @@
 > 공유 표시는 기본으로 꺼져 있습니다. 이메일을 아는 로그인 사용자는 공유된 일정을 볼 수 있으므로 민감한 내용은 공유하지 마세요. 받은 사람이 이미 읽거나 복사한 정보는 공유 해제만으로 회수할 수 없습니다.
 
 ### 화면과 글꼴
-- 기본 글꼴은 나눔스퀘어입니다. 메뉴에서 프리텐다드·나눔스퀘어 네오·수트·원티드 산스·본고딕 중 하나로 바꿀 수 있습니다.
+- 기본 글꼴은 나눔스퀘어입니다. 글꼴 설정에서 고딕·명조·손글씨·제목용으로 나눈 글꼴 16종을 비교해 바꿀 수 있습니다.
 - 고른 글꼴은 Google 계정 정보(`user_metadata.unharu_font`)에 저장돼 다른 기기에서도 따라오고, 빠르게 뜨도록 이 브라우저에도 기억해 둡니다.
 - 채용 뉴스레터 메뉴·자료는 앱과 공개 파일에서 뺐습니다. 과거 Git 기록은 바꾸지 않았습니다.
 
@@ -121,7 +121,7 @@
 
 ## 글꼴 출처와 라이선스
 
-모든 글꼴은 공식 배포본을 수정 없이 자체 제공하며, 지원하지 않는 문자는 시스템 대체 글꼴로 표시합니다.
+글꼴 파일은 네이버·Google Fonts 공식 배포본 또는 눈누가 제공하는 웹 글꼴을 수정 없이 자체 제공하며, 지원하지 않는 문자는 기기의 대체 글꼴로 표시합니다.
 
 | 글꼴 | 출처 | 라이선스 파일 |
 | --- | --- | --- |
@@ -131,5 +131,15 @@
 | 수트 (SUIT) | http://sun.fo/suit | `assets/fonts/choices/suit/LICENSE` |
 | 원티드 산스 | https://github.com/wanteddev/wanted-sans | `assets/fonts/choices/wanted-sans/OFL.txt` |
 | 본고딕 (Noto Sans KR) | Google Fonts | `assets/fonts/choices/noto-sans-kr/LICENSE` |
+| 마루 부리 | [눈누](https://noonnu.cc/font_page/487) · [네이버](https://hangeul.naver.com/font) | `assets/fonts/choices/maru-buri/NOTICE.txt`, `assets/fonts/OFL.txt` |
+| 고운바탕 | [눈누](https://noonnu.cc/font_page/733) · [제작자](https://github.com/yangheeryu/Gowun-Batang) | `assets/fonts/choices/gowun-batang/OFL.txt` |
+| 나눔명조 | [눈누](https://noonnu.cc/font_page/41) · [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanummyeongjo) | `assets/fonts/choices/nanum-myeongjo/OFL.txt` |
+| 고운돋움 | [눈누](https://noonnu.cc/font_page/734) · [Google Fonts](https://github.com/google/fonts/tree/main/ofl/gowundodum) | `assets/fonts/choices/gowun-dodum/OFL.txt` |
+| 주아체 | [눈누](https://noonnu.cc/font_page/53) · 우아한형제들 | `assets/fonts/choices/jua/OFL.txt` |
+| 도현체 | [눈누](https://noonnu.cc/font_page/55) · 우아한형제들 | `assets/fonts/choices/do-hyeon/OFL.txt` |
+| 검은고딕 | [눈누](https://noonnu.cc/font_page/106) · [제작자](https://github.com/zesstype/Black-Han-Sans) | `assets/fonts/choices/black-han-sans/OFL.txt` |
+| 기랑해랑체 | [눈누](https://noonnu.cc/font_page/56) · 우아한형제들 | `assets/fonts/choices/kirang-haerang/OFL.txt` |
+| 연성체 | [눈누](https://noonnu.cc/font_page/54) · 우아한형제들 | `assets/fonts/choices/yeon-sung/OFL.txt` |
+| 나눔손글씨펜 | [눈누](https://noonnu.cc/font_page/44) · [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumpenscript) | `assets/fonts/choices/nanum-pen/OFL.txt` |
 
 모두 SIL Open Font License 1.1이며, 글꼴 자체를 판매하는 것을 제외하고 무료·상업적 사용이 가능합니다.
